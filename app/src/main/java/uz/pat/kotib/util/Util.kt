@@ -1,0 +1,112 @@
+package uz.pat.kotib.util
+
+import android.content.Context
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** 1250000 -> "1 250 000 so'm" */
+fun Long.som(): String = String.format(Locale.US, "%,d", this).replace(',', ' ') + " so'm"
+
+fun Long.grouped(): String = String.format(Locale.US, "%,d", this).replace(',', ' ')
+
+object T {
+    val zone: ZoneId get() = ZoneId.systemDefault()
+
+    fun dayStart(d: LocalDate = LocalDate.now()): Long = d.atStartOfDay(zone).toInstant().toEpochMilli()
+    fun dayEnd(d: LocalDate = LocalDate.now()): Long = dayStart(d.plusDays(1))
+    fun monthStart(m: YearMonth = YearMonth.now()): Long = dayStart(m.atDay(1))
+    fun monthEnd(m: YearMonth = YearMonth.now()): Long = dayStart(m.plusMonths(1).atDay(1))
+    fun toDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    fun time(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+
+    val months = listOf(
+        "Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun",
+        "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr",
+    )
+    val weekdays = listOf("Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba")
+    val weekdaysShort = listOf("Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya")
+
+    fun monthName(m: YearMonth): String = "${months[m.monthValue - 1]} ${m.year}"
+
+    fun dayTitle(d: LocalDate): String {
+        val today = LocalDate.now()
+        return when (d) {
+            today -> "Bugun"
+            today.minusDays(1) -> "Kecha"
+            else -> "${d.dayOfMonth} ${months[d.monthValue - 1].lowercase()}, ${weekdays[d.dayOfWeek.value - 1].lowercase()}"
+        }
+    }
+
+    fun fullToday(): String {
+        val d = LocalDate.now()
+        return "${weekdays[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${months[d.monthValue - 1].lowercase()}"
+    }
+
+    fun hm(hour: Int, minute: Int): String = String.format(Locale.US, "%02d:%02d", hour, minute)
+}
+
+/** Oddiy sozlamalar (SharedPreferences) */
+class Prefs(context: Context) {
+    private val sp = context.applicationContext.getSharedPreferences("kotib", Context.MODE_PRIVATE)
+
+    /** Bank SMS jo'natuvchilari, vergul bilan. Bo'sh = hammasi tekshiriladi */
+    var senders: String
+        get() = sp.getString("senders", "") ?: ""
+        set(v) = sp.edit().putString("senders", v).apply()
+
+    /** Kartalar: "1234=Humo, 5678=Uzcard". Bo'sh = barcha kartalar */
+    var cards: String
+        get() = sp.getString("cards", "") ?: ""
+        set(v) = sp.edit().putString("cards", v).apply()
+
+    var city: String
+        get() = sp.getString("city", "Toshkent") ?: "Toshkent"
+        set(v) = sp.edit().putString("city", v).apply()
+
+    var interests: Set<String>
+        get() = sp.getStringSet("interests", setOf("Kino", "Ko'rgazma va shourum")) ?: emptySet()
+        set(v) = sp.edit().putStringSet("interests", v).apply()
+
+    /** Qo'shimcha ish uchun soatlik stavka (so'm). 0 = hisoblanmaydi */
+    var hourlyRate: Long
+        get() = sp.getLong("hourlyRate", 0L)
+        set(v) = sp.edit().putLong("hourlyRate", v).apply()
+
+    val cardMap: Map<String, String>
+        get() = cards.split(',', ';', '\n').mapNotNull { part ->
+            val p = part.trim()
+            if (p.isEmpty()) return@mapNotNull null
+            val kv = p.split('=', ':')
+            val digits = kv[0].filter { it.isDigit() }.takeLast(4)
+            if (digits.length != 4) return@mapNotNull null
+            val name = kv.getOrNull(1)?.trim().orEmpty().ifEmpty { "*$digits" }
+            digits to name
+        }.toMap()
+
+    fun senderAllowed(sender: String): Boolean {
+        val list = senders.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        return list.isEmpty() || list.any { sender.contains(it, ignoreCase = true) }
+    }
+
+    fun cardAllowed(card: String?): Boolean {
+        val map = cardMap
+        return map.isEmpty() || card == null || map.containsKey(card)
+    }
+
+    fun cardLabel(card: String?): String = when {
+        card == null -> "Karta"
+        card == "NAQD" -> "Naqd"
+        else -> cardMap[card] ?: "*$card"
+    }
+
+    /** Kalit birinchi marta so'ralganda true qaytaradi (masalan, kuniga bir marta ogohlantirish) */
+    fun once(key: String): Boolean {
+        if (sp.getBoolean(key, false)) return false
+        sp.edit().putBoolean(key, true).apply()
+        return true
+    }
+}

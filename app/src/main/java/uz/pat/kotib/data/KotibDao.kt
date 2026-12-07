@@ -1,0 +1,132 @@
+package uz.pat.kotib.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface KotibDao {
+
+    // ---------- Harajatlar ----------
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertExpense(e: Expense): Long
+
+    @Update
+    suspend fun updateExpense(e: Expense)
+
+    @Delete
+    suspend fun deleteExpense(e: Expense)
+
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    suspend fun expense(id: Long): Expense?
+
+    @Query("SELECT * FROM expenses WHERE timestamp >= :fromTs AND timestamp < :toTs ORDER BY timestamp DESC")
+    fun expenses(fromTs: Long, toTs: Long): Flow<List<Expense>>
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE isIncome = 0 AND timestamp >= :fromTs AND timestamp < :toTs")
+    suspend fun sumExpenses(fromTs: Long, toTs: Long): Long
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE isIncome = 0 AND timestamp >= :fromTs AND timestamp < :toTs")
+    fun sumExpensesFlow(fromTs: Long, toTs: Long): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE isIncome = 1 AND timestamp >= :fromTs AND timestamp < :toTs")
+    fun sumIncomeFlow(fromTs: Long, toTs: Long): Flow<Long>
+
+    @Query("SELECT category, SUM(amount) AS total FROM expenses WHERE isIncome = 0 AND timestamp >= :fromTs AND timestamp < :toTs GROUP BY category ORDER BY total DESC")
+    fun categorySums(fromTs: Long, toTs: Long): Flow<List<CatSum>>
+
+    @Query("SELECT COUNT(*) FROM expenses WHERE category IS NULL AND isIncome = 0")
+    fun uncategorizedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM expenses WHERE category IS NULL AND isIncome = 0")
+    suspend fun uncategorizedCountNow(): Int
+
+    @Query("SELECT * FROM expenses WHERE category IS NULL AND isIncome = 0 ORDER BY timestamp DESC")
+    fun uncategorized(): Flow<List<Expense>>
+
+    @Query("UPDATE expenses SET category = :cat WHERE id = :id")
+    suspend fun setCategory(id: Long, cat: String)
+
+    @Query("UPDATE expenses SET category = :cat WHERE merchant = :merchant AND category IS NULL AND isIncome = 0")
+    suspend fun categorizeMerchant(merchant: String, cat: String)
+
+    // ---------- Kategoriyalar ----------
+    @Query("SELECT * FROM categories ORDER BY sortOrder, name")
+    fun categories(): Flow<List<Category>>
+
+    @Query("SELECT * FROM categories ORDER BY sortOrder, name")
+    suspend fun categoriesNow(): List<Category>
+
+    @Upsert
+    suspend fun upsertCategory(c: Category)
+
+    @Delete
+    suspend fun deleteCategory(c: Category)
+
+    // ---------- Do'kon qoidalari ----------
+    @Query("SELECT * FROM merchant_rules WHERE merchant = :merchant")
+    suspend fun ruleFor(merchant: String): MerchantRule?
+
+    @Upsert
+    suspend fun upsertRule(r: MerchantRule)
+
+    // ---------- Ilova limitlari ----------
+    @Query("SELECT * FROM app_limits ORDER BY label")
+    fun limits(): Flow<List<AppLimit>>
+
+    @Query("SELECT * FROM app_limits")
+    suspend fun limitsNow(): List<AppLimit>
+
+    @Upsert
+    suspend fun upsertLimit(l: AppLimit)
+
+    @Delete
+    suspend fun deleteLimit(l: AppLimit)
+
+    // ---------- Joy eslatmalari ----------
+    @Query("SELECT * FROM place_reminders ORDER BY id DESC")
+    fun places(): Flow<List<PlaceReminder>>
+
+    @Query("SELECT * FROM place_reminders WHERE active = 1")
+    suspend fun activePlacesNow(): List<PlaceReminder>
+
+    @Query("SELECT * FROM place_reminders WHERE id = :id")
+    suspend fun place(id: Long): PlaceReminder?
+
+    @Upsert
+    suspend fun upsertPlace(p: PlaceReminder): Long
+
+    @Delete
+    suspend fun deletePlace(p: PlaceReminder)
+
+    // ---------- Qo'shimcha ish kunlari ----------
+    @Query("SELECT * FROM work_days WHERE date >= :fromDate AND date < :toDate ORDER BY date")
+    fun workDays(fromDate: String, toDate: String): Flow<List<WorkDay>>
+
+    @Upsert
+    suspend fun upsertWorkDay(w: WorkDay)
+
+    @Delete
+    suspend fun deleteWorkDay(w: WorkDay)
+
+    // ---------- Budilnik ----------
+    @Query("SELECT * FROM alarms ORDER BY hour, minute")
+    fun alarms(): Flow<List<Alarm>>
+
+    @Query("SELECT * FROM alarms")
+    suspend fun alarmsNow(): List<Alarm>
+
+    @Query("SELECT * FROM alarms WHERE id = :id")
+    suspend fun alarm(id: Long): Alarm?
+
+    @Upsert
+    suspend fun upsertAlarm(a: Alarm): Long
+
+    @Delete
+    suspend fun deleteAlarm(a: Alarm)
+}
