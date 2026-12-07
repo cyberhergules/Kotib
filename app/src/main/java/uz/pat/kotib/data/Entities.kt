@@ -78,3 +78,59 @@ data class Alarm(
 )
 
 data class CatSum(val category: String?, val total: Long)
+
+/**
+ * Qarz yozuvi. kind: LENT (qarz berdim), BORROWED (qarz oldim),
+ * GOT_BACK (menga qaytardi), PAID_BACK (men qaytardim)
+ */
+@Entity(tableName = "debts")
+data class Debt(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val person: String,
+    val amount: Long,
+    val kind: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val note: String = "",
+)
+
+object DebtKind {
+    const val LENT = "LENT"
+    const val BORROWED = "BORROWED"
+    const val GOT_BACK = "GOT_BACK"
+    const val PAID_BACK = "PAID_BACK"
+
+    fun title(kind: String): String = when (kind) {
+        LENT -> "Qarz berdim"
+        BORROWED -> "Qarz oldim"
+        GOT_BACK -> "Qaytarib berdi"
+        PAID_BACK -> "Qaytarib berdim"
+        else -> kind
+    }
+}
+
+/** Musbat — u menga qarzdor, manfiy — men unga qarzdorman */
+fun Debt.signed(): Long = when (kind) {
+    DebtKind.LENT -> amount
+    DebtKind.GOT_BACK -> -amount
+    DebtKind.BORROWED -> -amount
+    DebtKind.PAID_BACK -> amount
+    else -> 0L
+}
+
+/** Ish vaqtidagi yo'l harajati (taksi), kompensatsiya uchun */
+@Entity(tableName = "work_trips")
+data class WorkTrip(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long,
+    val amount: Long,
+    val route: String = "",
+    val note: String = "",
+    /** Skrinshot fayllari yo'llari, har biri yangi qatorda */
+    val images: String = "",
+    val compensated: Boolean = false,
+    val compensatedAt: Long? = null,
+    /** Harajatlar ro'yxatidagi bog'langan yozuv */
+    val expenseId: Long? = null,
+)
+
+fun WorkTrip.imageList(): List<String> = images.split('\n').filter { it.isNotBlank() }

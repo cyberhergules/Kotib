@@ -76,6 +76,21 @@ class Prefs(context: Context) {
         get() = sp.getLong("hourlyRate", 0L)
         set(v) = sp.edit().putLong("hourlyRate", v).apply()
 
+    /** "system", "light" yoki "dark" */
+    var theme: String
+        get() = sp.getString("theme", "system") ?: "system"
+        set(v) = sp.edit().putString("theme", v).apply()
+
+    /** Hisobot uchun: xodimning ismi */
+    var employeeName: String
+        get() = sp.getString("employeeName", "") ?: ""
+        set(v) = sp.edit().putString("employeeName", v).apply()
+
+    /** Ish yo'li harajatlarini umumiy harajatlarga ham yozish */
+    var tripsToExpenses: Boolean
+        get() = sp.getBoolean("tripsToExpenses", true)
+        set(v) = sp.edit().putBoolean("tripsToExpenses", v).apply()
+
     /** Bildirishnomasi o'qiladigan bank ilovalari (paket nomlari) */
     var bankApps: Set<String>
         get() = sp.getStringSet("bankApps", emptySet()) ?: emptySet()

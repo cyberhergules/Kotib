@@ -1,5 +1,6 @@
 package uz.pat.kotib.ui
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -24,6 +25,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,20 +38,67 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uz.pat.kotib.data.Category
+import uz.pat.kotib.util.Prefs
 
 val Brand = Color(0xFF1F6FEB)
 val ExpenseRed = Color(0xFFD32F2F)
 val IncomeGreen = Color(0xFF2E7D32)
 
+/** Tanlangan mavzu: butun ilova bo'ylab darhol o'zgaradi */
+object ThemeState {
+    var mode by mutableStateOf("system")
+    private var loaded = false
+
+    fun load(ctx: Context) {
+        if (!loaded) {
+            mode = Prefs(ctx).theme
+            loaded = true
+        }
+    }
+
+    fun choose(ctx: Context, m: String) {
+        mode = m
+        Prefs(ctx).theme = m
+    }
+}
+
+@Composable
+fun isDarkActive(): Boolean {
+    val ctx = LocalContext.current
+    ThemeState.load(ctx)
+    return when (ThemeState.mode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+}
+
+private val Black = Color(0xFF000000)
+
 @Composable
 fun KotibTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = isDarkActive()
     val ctx = LocalContext.current
-    val scheme = when {
+    val base = when {
         Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(ctx)
         Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(ctx)
-        dark -> darkColorScheme(primary = Brand)
+        dark -> darkColorScheme(primary = Color(0xFF8AB4FF))
         else -> lightColorScheme(primary = Brand)
+    }
+    // Tungi rejim — to'liq qora fon (AMOLED ekranda batareyani tejaydi)
+    val scheme = if (dark) {
+        base.copy(
+            background = Black,
+            surface = Black,
+            surfaceContainerLowest = Black,
+            surfaceContainerLow = Color(0xFF0B0B0B),
+            surfaceContainer = Color(0xFF121212),
+            surfaceContainerHigh = Color(0xFF1A1A1A),
+            surfaceContainerHighest = Color(0xFF222222),
+            surfaceVariant = Color(0xFF1E1E1E),
+        )
+    } else {
+        base
     }
     MaterialTheme(colorScheme = scheme, content = content)
 }

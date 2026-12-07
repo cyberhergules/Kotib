@@ -118,6 +118,41 @@ interface KotibDao {
     @Delete
     suspend fun deleteWorkDay(w: WorkDay)
 
+    @Query("SELECT * FROM work_days WHERE date >= :fromDate AND date < :toDate ORDER BY date")
+    suspend fun workDaysNow(fromDate: String, toDate: String): List<WorkDay>
+
+    // ---------- Qarzlar ----------
+    @Query("SELECT * FROM debts ORDER BY timestamp DESC")
+    fun debts(): Flow<List<Debt>>
+
+    @Insert
+    suspend fun insertDebt(d: Debt): Long
+
+    @Delete
+    suspend fun deleteDebt(d: Debt)
+
+    // ---------- Ish yo'li (taksi) ----------
+    @Query("SELECT * FROM work_trips WHERE timestamp >= :fromTs AND timestamp < :toTs ORDER BY timestamp DESC")
+    fun trips(fromTs: Long, toTs: Long): Flow<List<WorkTrip>>
+
+    @Query("SELECT * FROM work_trips WHERE timestamp >= :fromTs AND timestamp < :toTs ORDER BY timestamp")
+    suspend fun tripsNow(fromTs: Long, toTs: Long): List<WorkTrip>
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM work_trips WHERE compensated = 0")
+    fun pendingCompensation(): Flow<Long>
+
+    @Query("SELECT * FROM work_trips WHERE id = :id")
+    suspend fun trip(id: Long): WorkTrip?
+
+    @Upsert
+    suspend fun upsertTrip(t: WorkTrip): Long
+
+    @Delete
+    suspend fun deleteTrip(t: WorkTrip)
+
+    @Query("DELETE FROM expenses WHERE id = :id")
+    suspend fun deleteExpenseById(id: Long)
+
     // ---------- Budilnik ----------
     @Query("SELECT * FROM alarms ORDER BY hour, minute")
     fun alarms(): Flow<List<Alarm>>

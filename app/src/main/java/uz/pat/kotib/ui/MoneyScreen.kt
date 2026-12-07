@@ -99,9 +99,26 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
         else Toast.makeText(ctx, "SMS ruxsati kerak", Toast.LENGTH_SHORT).show()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    var tab by remember { mutableStateOf(0) }
+    LaunchedEffect(addRequest) { if (addRequest) tab = 0 }
+
+    Column(Modifier.fillMaxSize()) {
+    ScreenTitle("Pul")
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Pill("💳 Harajatlar", tab == 0) { tab = 0 }
+        Pill("🤝 Qarzlar", tab == 1) { tab = 1 }
+        Pill("🚕 Ish yo'li", tab == 2) { tab = 2 }
+    }
+    Spacer(Modifier.height(4.dp))
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+    when (tab) {
+    1 -> DebtsTab()
+    2 -> TripsTab()
+    else -> Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize()) {
-            item { ScreenTitle("Harajatlar") }
             item {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -198,6 +215,9 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
             onClick = { showAdd = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         ) { Text("+ Harajat") }
+    }
+    }
+    }
     }
 
     if (showAdd) {

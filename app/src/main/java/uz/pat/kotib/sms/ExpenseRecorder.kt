@@ -39,7 +39,7 @@ object ExpenseRecorder {
         val source = if (fromSms) "SMS" else "APP"
         // Shu to'lov boshqa manbadan (SMS <-> bank ilovasi) allaqachon yozilganmi?
         val similar = dao.findSimilar(p.amount, p.isIncome, timestamp - 5 * 60_000L, timestamp + 5 * 60_000L)
-        if (similar != null && similar.source != source) return false
+        if (similar != null && similar.source in setOf("SMS", "APP") && similar.source != source) return false
 
         val rule = if (!p.isIncome) dao.ruleFor(p.merchant) else null
         val key = "$sender|${body.trim().hashCode()}|${body.length}"

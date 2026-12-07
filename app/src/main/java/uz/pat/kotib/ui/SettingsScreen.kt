@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -71,6 +72,17 @@ fun SettingsScreen() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle("Sozlamalar")
+
+        // ---------------- Ko'rinish ----------------
+        SectionTitle("Ko'rinish")
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Pill("📱 Tizim bo'yicha", ThemeState.mode == "system") { ThemeState.choose(ctx, "system") }
+            Pill("☀️ Kunduzgi", ThemeState.mode == "light") { ThemeState.choose(ctx, "light") }
+            Pill("🌙 Tungi (qora)", ThemeState.mode == "dark") { ThemeState.choose(ctx, "dark") }
+        }
 
         // ---------------- Ruxsatlar ----------------
         SectionTitle("Ruxsatlar")
@@ -237,6 +249,23 @@ fun SettingsScreen() {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
+
+        var empName by remember { mutableStateOf(prefs.employeeName) }
+        OutlinedTextField(
+            value = empName,
+            onValueChange = { empName = it; prefs.employeeName = it },
+            label = { Text("Ism familiyangiz (buxgalter hisoboti uchun)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        var tripsExp by remember { mutableStateOf(prefs.tripsToExpenses) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Taksi (ish yo'li) harajatlarini umumiy harajatlarga ham yozish", fontWeight = FontWeight.Medium)
+                Text("Yo'l haqqi kategoriyasiga, naqd", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = tripsExp, onCheckedChange = { tripsExp = it; prefs.tripsToExpenses = it })
+        }
 
         // ---------------- Kategoriyalar ----------------
         SectionTitle("Kategoriyalar")

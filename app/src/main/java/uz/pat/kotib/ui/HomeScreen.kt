@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import uz.pat.kotib.MainActivity
 import uz.pat.kotib.alarm.AlarmScheduler
 import uz.pat.kotib.data.AppDb
+import uz.pat.kotib.data.signed
 import uz.pat.kotib.util.Perms
 import uz.pat.kotib.util.T
 import uz.pat.kotib.util.som
@@ -52,6 +53,13 @@ fun HomeScreen(nav: (String) -> Unit) {
     val categories by remember { dao.categories() }.collectAsState(initial = emptyList())
     val work by remember { dao.workDays(month.atDay(1).toString(), month.plusMonths(1).atDay(1).toString()) }
         .collectAsState(initial = emptyList())
+
+    val pendingComp by remember { dao.pendingCompensation() }.collectAsState(initial = 0L)
+    val debts by remember { dao.debts() }.collectAsState(initial = emptyList())
+    val owedToMe = debts.groupBy { it.person.trim().lowercase() }.values
+        .map { l -> l.sumOf { it.signed() } }.filter { it > 0 }.sum()
+    val iOwe = debts.groupBy { it.person.trim().lowercase() }.values
+        .map { l -> l.sumOf { it.signed() } }.filter { it < 0 }.sum().let { -it }
 
     val nextAlarm = remember(tick) { AlarmScheduler.nextAlarmText(ctx) }
     val missing = remember(tick) {
@@ -79,6 +87,18 @@ fun HomeScreen(nav: (String) -> Unit) {
             val hours = work.sumOf { it.hours }
             StatCard("Qo'shimcha ish", "${work.size} kun · ${fmtHours(hours)} s", Modifier.weight(1f)) {
                 nav(MainActivity.SCREEN_CAL)
+            }
+        }
+
+        if (pendingComp > 0 || owedToMe > 0 || iOwe > 0) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard("🚕 Kompensatsiya", pendingComp.som(), Modifier.weight(1f)) { nav(MainActivity.SCREEN_MONEY) }
+                StatCard(
+                    if (iOwe > 0 && owedToMe == 0L) "🤝 Men qarzdorman" else "🤝 Menga qarzdor",
+                    (if (iOwe > 0 && owedToMe == 0L) iOwe else owedToMe).som(),
+                    Modifier.weight(1f),
+                ) { nav(MainActivity.SCREEN_MONEY) }
             }
         }
 

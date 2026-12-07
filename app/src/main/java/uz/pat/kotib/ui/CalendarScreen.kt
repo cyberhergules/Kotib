@@ -61,6 +61,7 @@ fun CalendarScreen() {
     }.collectAsState(initial = emptyList())
     val byDate = days.associateBy { it.date }
     var editDate by remember { mutableStateOf<LocalDate?>(null) }
+    var report by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle("Kalendar", "Qo'shimcha ishlagan kunlaringiz")
@@ -134,6 +135,10 @@ fun CalendarScreen() {
             fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp,
         )
+        androidx.compose.material3.Button(
+            onClick = { report = true },
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        ) { Text("📤 Buxgalterga yuborish (${T.monthName(month)})") }
         Text(
             "Kunni bosib qo'shimcha ishni belgilang. Soatlik stavkani Sozlamalarda kiritsangiz, summa o'zi hisoblanadi.",
             modifier = Modifier.padding(16.dp),
@@ -151,6 +156,8 @@ fun CalendarScreen() {
         }
         Spacer(Modifier.height(24.dp))
     }
+
+    if (report) ReportDialog(month, defaultWork = true, defaultTrips = true) { report = false }
 
     editDate?.let { date ->
         val existing = byDate[date.toString()]
