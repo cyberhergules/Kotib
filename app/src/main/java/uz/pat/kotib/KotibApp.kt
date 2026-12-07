@@ -11,6 +11,7 @@ import uz.pat.kotib.alarm.AlarmScheduler
 import uz.pat.kotib.data.AppDb
 import uz.pat.kotib.limits.UsageCalc
 import uz.pat.kotib.places.GeoManager
+import uz.pat.kotib.tasks.TaskReminders
 import uz.pat.kotib.ui.RecScheduler
 import uz.pat.kotib.util.Notifier
 
@@ -31,6 +32,7 @@ object Startup {
                 AlarmScheduler.scheduleAll(app)
                 GeoManager.registerAll(app)
                 RecScheduler.schedule(app)
+                TaskReminders.scheduleAll(app)
                 if (AppDb.get(app).dao().limitsNow().isNotEmpty()) UsageCalc.start(app)
             } catch (_: Exception) {
             } finally {

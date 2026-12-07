@@ -1,5 +1,6 @@
 package uz.pat.kotib.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -75,6 +76,8 @@ data class Alarm(
     val days: Int = 0,
     val label: String = "",
     val enabled: Boolean = true,
+    /** Dam olish va bayram kunlari chalinmaydi */
+    @ColumnInfo(defaultValue = "1") val skipOffDays: Boolean = true,
 )
 
 data class CatSum(val category: String?, val total: Long)
@@ -134,3 +137,31 @@ data class WorkTrip(
 )
 
 fun WorkTrip.imageList(): List<String> = images.split('\n').filter { it.isNotBlank() }
+
+
+/** Oddiy vazifa. date = "yyyy-MM-dd" (null — sanasiz), time = "HH:mm" (eslatma uchun) */
+@Entity(tableName = "tasks")
+data class Task(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: String? = null,
+    val time: String? = null,
+    val title: String,
+    val note: String = "",
+    val done: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Kelajakda Notion bilan sinxronlash uchun */
+    val notionId: String? = null,
+)
+
+/** Kunni qo'lda belgilash: type = OFF (dam) yoki WORK (ish kuni) */
+@Entity(tableName = "day_marks")
+data class DayMark(
+    @PrimaryKey val date: String,
+    val type: String,
+    val note: String = "",
+) {
+    companion object {
+        const val OFF = "OFF"
+        const val WORK = "WORK"
+    }
+}

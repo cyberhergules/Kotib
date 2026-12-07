@@ -84,6 +84,31 @@ fun SettingsScreen() {
             Pill("🌙 Tungi (qora)", ThemeState.mode == "dark") { ThemeState.choose(ctx, "dark") }
         }
 
+        // ---------------- Ish haftasi ----------------
+        SectionTitle("Ish haftasi")
+        var sixDay by remember { mutableStateOf(prefs.sixDayWeek) }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Pill("5 kunlik (Sh-Ya dam)", !sixDay) {
+                sixDay = false
+                prefs.sixDayWeek = false
+                Startup.run(ctx)
+            }
+            Pill("6 kunlik (Ya dam)", sixDay) {
+                sixDay = true
+                prefs.sixDayWeek = true
+                Startup.run(ctx)
+            }
+        }
+        Text(
+            "Kalendardagi dam olish kunlari va \"bayramda jim\" budilniklar shunga qarab hisoblanadi.",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         // ---------------- Ruxsatlar ----------------
         SectionTitle("Ruxsatlar")
         val t = tick // holatni qayta o'qish uchun

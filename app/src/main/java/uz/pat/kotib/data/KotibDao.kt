@@ -153,6 +153,44 @@ interface KotibDao {
     @Query("DELETE FROM expenses WHERE id = :id")
     suspend fun deleteExpenseById(id: Long)
 
+    // ---------- Vazifalar ----------
+    @Query("SELECT * FROM tasks WHERE date >= :fromDate AND date < :toDate ORDER BY date, time")
+    fun tasksBetween(fromDate: String, toDate: String): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks WHERE date = :date ORDER BY done, time, id")
+    fun tasksOn(date: String): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks WHERE date IS NULL ORDER BY done, id DESC")
+    fun tasksNoDate(): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks WHERE done = 0 AND date IS NOT NULL AND time IS NOT NULL AND date >= :fromDate")
+    suspend fun upcomingTimedTasks(fromDate: String): List<Task>
+
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun task(id: Long): Task?
+
+    @Upsert
+    suspend fun upsertTask(t: Task): Long
+
+    @Delete
+    suspend fun deleteTask(t: Task)
+
+    @Query("UPDATE tasks SET done = :done WHERE id = :id")
+    suspend fun setTaskDone(id: Long, done: Boolean)
+
+    // ---------- Dam olish / ish kunlari belgilari ----------
+    @Query("SELECT * FROM day_marks")
+    fun dayMarks(): Flow<List<DayMark>>
+
+    @Query("SELECT * FROM day_marks")
+    suspend fun dayMarksNow(): List<DayMark>
+
+    @Upsert
+    suspend fun upsertDayMark(m: DayMark)
+
+    @Query("DELETE FROM day_marks WHERE date = :date")
+    suspend fun deleteDayMark(date: String)
+
     // ---------- Budilnik ----------
     @Query("SELECT * FROM alarms ORDER BY hour, minute")
     fun alarms(): Flow<List<Alarm>>

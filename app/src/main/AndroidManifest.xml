@@ -102,6 +102,14 @@
             android:exported="false" />
 
         <receiver
+            android:name=".tasks.TaskReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".tasks.TaskDoneReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".ui.RecReceiver"
             android:exported="false" />
 

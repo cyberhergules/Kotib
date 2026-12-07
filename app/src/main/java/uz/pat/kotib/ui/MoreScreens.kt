@@ -120,7 +120,7 @@ fun AlarmsScreen() {
         val h = initial?.hour ?: 7
         val m = initial?.minute ?: 0
         TimePickerDialog(ctx, { _, hh, mm ->
-            editing = (initial ?: Alarm(hour = hh, minute = mm, days = 31)).copy(hour = hh, minute = mm)
+            editing = (initial ?: Alarm(hour = hh, minute = mm, days = 127, skipOffDays = true)).copy(hour = hh, minute = mm)
         }, h, m, true).show()
     }
 
@@ -158,7 +158,7 @@ fun AlarmsScreen() {
                     Column(Modifier.weight(1f)) {
                         Text(T.hm(a.hour, a.minute), fontSize = 34.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            listOf(daysText(a.days), a.label).filter { it.isNotBlank() }.joinToString(" · "),
+                            listOf(daysText(a.days), if (a.skipOffDays) "bayramda jim" else "", a.label).filter { it.isNotBlank() }.joinToString(" · "),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -177,6 +177,7 @@ fun AlarmsScreen() {
     editing?.let { a ->
         var label by remember(a) { mutableStateOf(a.label) }
         var days by remember(a) { mutableIntStateOf(a.days) }
+        var skipOff by remember(a) { mutableStateOf(a.skipOffDays) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = {
@@ -205,11 +206,22 @@ fun AlarmsScreen() {
                         Pill("Har kuni", days == 127) { days = 127 }
                         Pill("Ish kunlari", days == 31) { days = 31 }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Dam olish va bayram kunlari jim", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Kalendarda dam deb belgilangan kunlar, bayramlar va ko'chirilgan dam olish kunlarida chalinmaydi",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = skipOff, onCheckedChange = { skipOff = it })
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    save(a.copy(label = label.trim(), days = days, enabled = true))
+                    save(a.copy(label = label.trim(), days = days, enabled = true, skipOffDays = skipOff))
                     editing = null
                 }) { Text("Saqlash") }
             },

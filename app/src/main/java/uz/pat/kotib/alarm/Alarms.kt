@@ -28,6 +28,8 @@ import uz.pat.kotib.data.AppDb
 import uz.pat.kotib.util.Notifier
 import uz.pat.kotib.util.T
 import uz.pat.kotib.widget.KotibWidget
+import uz.pat.kotib.util.WorkCal
+import java.time.LocalDate
 import java.time.ZonedDateTime
 
 object AlarmScheduler {
@@ -35,22 +37,26 @@ object AlarmScheduler {
     const val EXTRA_LABEL = "alarm_label"
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-    fun nextTime(a: Alarm, from: ZonedDateTime = ZonedDateTime.now()): Long {
+    const val EXTRA_SNOOZE = "alarm_snooze"
+
+    /** Keyingi chalinish vaqti. skipOffDays bo'lsa, dam olish va bayram kunlari o'tkazib yuboriladi. */
+    fun nextTime(a: Alarm, cal: WorkCal?, from: ZonedDateTime = ZonedDateTime.now()): Long {
         var d = from.withHour(a.hour).withMinute(a.minute).withSecond(0).withNano(0)
         if (!d.isAfter(from)) d = d.plusDays(1)
-        if (a.days != 0) {
-            repeat(8) {
-                if (a.days and (1 shl (d.dayOfWeek.value - 1)) != 0) return d.toInstant().toEpochMilli()
-                d = d.plusDays(1)
-            }
+        repeat(400) {
+            val dayOk = a.days == 0 || (a.days and (1 shl (d.dayOfWeek.value - 1)) != 0)
+            val offOk = !a.skipOffDays || cal == null || !cal.isOff(d.toLocalDate())
+            if (dayOk && offOk) return d.toInstant().toEpochMilli()
+            d = d.plusDays(1)
         }
         return d.toInstant().toEpochMilli()
     }
 
-    private fun firePi(ctx: Context, id: Long, label: String, req: Int): PendingIntent {
+    private fun firePi(ctx: Context, id: Long, label: String, req: Int, snooze: Boolean = false): PendingIntent {
         val i = Intent(ctx, AlarmReceiver::class.java)
             .putExtra(EXTRA_ID, id)
             .putExtra(EXTRA_LABEL, label)
+            .putExtra(EXTRA_SNOOZE, snooze)
         return PendingIntent.getBroadcast(ctx, req, i, FLAGS)
     }
 
@@ -66,13 +72,13 @@ object AlarmScheduler {
         }
     }
 
-    fun schedule(ctx: Context, a: Alarm) {
+    suspend fun schedule(ctx: Context, a: Alarm, cal: WorkCal? = null) {
         val pi = firePi(ctx, a.id, a.label, a.id.toInt())
         if (!a.enabled) {
             ctx.getSystemService(AlarmManager::class.java).cancel(pi)
             return
         }
-        setAt(ctx, nextTime(a), pi)
+        setAt(ctx, nextTime(a, cal ?: WorkCal.load(ctx)), pi)
     }
 
     fun cancel(ctx: Context, a: Alarm) {
@@ -80,11 +86,12 @@ object AlarmScheduler {
     }
 
     fun snooze(ctx: Context, id: Long, label: String, minutes: Int = 5) {
-        setAt(ctx, System.currentTimeMillis() + minutes * 60_000L, firePi(ctx, id, label, 50_000 + id.toInt()))
+        setAt(ctx, System.currentTimeMillis() + minutes * 60_000L, firePi(ctx, id, label, 50_000 + id.toInt(), snooze = true))
     }
 
     suspend fun scheduleAll(ctx: Context) {
-        AppDb.get(ctx).dao().alarmsNow().forEach { schedule(ctx, it) }
+        val cal = WorkCal.load(ctx)
+        AppDb.get(ctx).dao().alarmsNow().forEach { schedule(ctx, it, cal) }
         KotibWidget.refresh(ctx)
     }
 
@@ -102,23 +109,30 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(AlarmScheduler.EXTRA_ID, -1L)
         val label = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL) ?: ""
-        val si = Intent(context, AlarmService::class.java)
-            .setAction(AlarmService.ACTION_RING)
-            .putExtra(AlarmScheduler.EXTRA_ID, id)
-            .putExtra(AlarmScheduler.EXTRA_LABEL, label)
-        ContextCompat.startForegroundService(context, si)
-
-        // Takrorlanadigan budilnikni keyingi kunga qo'yamiz, bir martalikni o'chiramiz
+        val snooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE, false)
         val app = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val dao = AppDb.get(app).dao()
                 val a = dao.alarm(id)
-                if (a != null) {
-                    if (a.days == 0) dao.upsertAlarm(a.copy(enabled = false)) else AlarmScheduler.schedule(app, a)
+                val cal = WorkCal.load(app)
+                // Bugun dam olish yoki bayram kuni bo'lsa — jim (kechiktirilgan "5 daqiqa"dan tashqari)
+                val silent = !snooze && a != null && a.skipOffDays && cal.isOff(LocalDate.now())
+                if (!silent && (a == null || a.enabled || snooze)) {
+                    val si = Intent(app, AlarmService::class.java)
+                        .setAction(AlarmService.ACTION_RING)
+                        .putExtra(AlarmScheduler.EXTRA_ID, id)
+                        .putExtra(AlarmScheduler.EXTRA_LABEL, label)
+                    ContextCompat.startForegroundService(app, si)
+                }
+                // Takrorlanadigan budilnikni keyingi kunga qo'yamiz, bir martalikni o'chiramiz
+                if (a != null && !snooze) {
+                    if (a.days == 0 && !silent) dao.upsertAlarm(a.copy(enabled = false))
+                    else AlarmScheduler.schedule(app, a, cal)
                 }
                 KotibWidget.refresh(app)
+            } catch (_: Exception) {
             } finally {
                 pending.finish()
             }

@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import uz.pat.kotib.MainActivity
 import uz.pat.kotib.alarm.AlarmScheduler
+import kotlinx.coroutines.launch
 import uz.pat.kotib.data.AppDb
 import uz.pat.kotib.data.signed
 import uz.pat.kotib.util.Perms
@@ -61,6 +62,15 @@ fun HomeScreen(nav: (String) -> Unit) {
     val iOwe = debts.groupBy { it.person.trim().lowercase() }.values
         .map { l -> l.sumOf { it.signed() } }.filter { it < 0 }.sum().let { -it }
 
+    val todayKey = remember(tick) { java.time.LocalDate.now().toString() }
+    val todayTasks by remember(todayKey) { dao.tasksOn(todayKey) }.collectAsState(initial = emptyList())
+    val marks by remember { dao.dayMarks() }.collectAsState(initial = emptyList())
+    val dayStatus = remember(marks, tick) {
+        uz.pat.kotib.util.WorkCal(marks.associateBy { it.date }, uz.pat.kotib.util.Prefs(ctx).sixDayWeek)
+            .describe(java.time.LocalDate.now())
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
     val nextAlarm = remember(tick) { AlarmScheduler.nextAlarmText(ctx) }
     val missing = remember(tick) {
         listOf(
@@ -69,7 +79,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle("Assalomu alaykum 👋", T.fullToday())
+        ScreenTitle("Assalomu alaykum 👋", T.fullToday() + " · " + dayStatus)
 
         if (missing > 0) {
             InfoCard("$missing ta ruxsat berilmagan — ba'zi funksiyalar ishlamaydi.", "Sozlash", warn = true) {
@@ -104,6 +114,29 @@ fun HomeScreen(nav: (String) -> Unit) {
 
         if (uncat > 0) {
             InfoCard("❔ $uncat ta harajatga kategoriya tanlanmagan", "Tanlash") { nav(MainActivity.SCREEN_MONEY) }
+        }
+
+        SectionTitle("Bugungi vazifalar")
+        if (todayTasks.isEmpty()) {
+            Text(
+                "Bugunga vazifa yo'q. Kalendar bo'limida qo'shing.",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        todayTasks.forEach { t ->
+            TaskRow(
+                t,
+                onToggle = {
+                    scope.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            dao.setTaskDone(t.id, !t.done)
+                            if (!t.done) uz.pat.kotib.tasks.TaskReminders.cancel(ctx, t.id)
+                        }
+                    }
+                },
+                onClick = { nav(MainActivity.SCREEN_CAL) },
+            )
         }
 
         SectionTitle("Shu oy qayerga ketdi")

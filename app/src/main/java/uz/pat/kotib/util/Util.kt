@@ -76,6 +76,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("hourlyRate", 0L)
         set(v) = sp.edit().putLong("hourlyRate", v).apply()
 
+    /** 6 kunlik ish haftasi (faqat yakshanba dam) */
+    var sixDayWeek: Boolean
+        get() = sp.getBoolean("sixDayWeek", false)
+        set(v) = sp.edit().putBoolean("sixDayWeek", v).apply()
+
     /** "system", "light" yoki "dark" */
     var theme: String
         get() = sp.getString("theme", "system") ?: "system"
