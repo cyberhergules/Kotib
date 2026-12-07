@@ -41,7 +41,14 @@ object ExpenseRecorder {
         val similar = dao.findSimilar(p.amount, p.isIncome, timestamp - 5 * 60_000L, timestamp + 5 * 60_000L)
         if (similar != null && similar.source in setOf("SMS", "APP") && similar.source != source) return false
 
-        val rule = if (!p.isIncome) dao.ruleFor(p.merchant) else null
+        val rule = if (!p.isIncome) {
+            dao.ruleFor(p.merchant) ?: Categorizer.guess(p.merchant)?.let { g ->
+                Categorizer.ensure(ctx, g)
+                MerchantRule(p.merchant, g)
+            }
+        } else {
+            null
+        }
         val key = "$sender|${body.trim().hashCode()}|${body.length}"
         val id = dao.insertExpense(
             Expense(
@@ -70,7 +77,7 @@ object ExpenseRecorder {
         val dao = AppDb.get(ctx).dao()
         val e = dao.expense(expenseId) ?: return
         dao.setCategory(expenseId, category)
-        if (remember && e.merchant.isNotBlank() && e.merchant != "Noma'lum" && !e.isIncome) {
+        if (remember && e.merchant.isNotBlank() && !Categorizer.isGeneric(e.merchant) && !e.isIncome) {
             dao.upsertRule(MerchantRule(e.merchant, category))
             dao.categorizeMerchant(e.merchant, category)
         }

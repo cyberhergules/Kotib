@@ -94,6 +94,21 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
         }
     }
 
+    val xlsxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { uz.pat.kotib.sms.StatementImporter.import(ctx, uri) }
+            importing = false
+            val msg = r.error ?: buildString {
+                append("Ko'chirma: ${r.added} ta yangi yozuv qo'shildi")
+                if (r.duplicates > 0) append(", ${r.duplicates} tasi avval yozilgan")
+                if (r.failedRows > 0) append(", ${r.failedRows} ta muvaffaqiyatsiz to'lov o'tkazib yuborildi")
+            }
+            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res.values.all { it }) runImport()
         else Toast.makeText(ctx, "SMS ruxsati kerak", Toast.LENGTH_SHORT).show()
@@ -144,6 +159,13 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
                     enabled = !importing,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 ) { Text(if (importing) "Import qilinmoqda…" else "📥 Eski SMS'lardan import (60 kun)") }
+            }
+            item {
+                OutlinedButton(
+                    onClick = { xlsxLauncher.launch(arrayOf("*/*")) },
+                    enabled = !importing,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) { Text("📊 Bank ko'chirmasidan import (Excel)") }
             }
 
             if (uncat.isNotEmpty()) {
