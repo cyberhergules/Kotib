@@ -18,13 +18,29 @@ import uz.pat.kotib.widget.KotibWidget
 object ExpenseRecorder {
 
     /** SMS'ni tekshiradi va harajat bo'lsa bazaga yozadi. Yozilgan bo'lsa true. */
-    suspend fun handleSms(ctx: Context, sender: String, body: String, timestamp: Long, notify: Boolean): Boolean {
+    suspend fun handleSms(ctx: Context, sender: String, body: String, timestamp: Long, notify: Boolean): Boolean =
+        handleText(ctx, sender, body, timestamp, notify, fromSms = true)
+
+    /** SMS yoki bank ilovasi bildirishnomasi matnini qayta ishlaydi */
+    suspend fun handleText(
+        ctx: Context,
+        sender: String,
+        body: String,
+        timestamp: Long,
+        notify: Boolean,
+        fromSms: Boolean,
+    ): Boolean {
         val prefs = Prefs(ctx)
-        if (!prefs.senderAllowed(sender)) return false
+        if (fromSms && !prefs.senderAllowed(sender)) return false
         val p = SmsParser.parse(body) ?: return false
         if (!prefs.cardAllowed(p.card)) return false
 
         val dao = AppDb.get(ctx).dao()
+        val source = if (fromSms) "SMS" else "APP"
+        // Shu to'lov boshqa manbadan (SMS <-> bank ilovasi) allaqachon yozilganmi?
+        val similar = dao.findSimilar(p.amount, p.isIncome, timestamp - 5 * 60_000L, timestamp + 5 * 60_000L)
+        if (similar != null && similar.source != source) return false
+
         val rule = if (!p.isIncome) dao.ruleFor(p.merchant) else null
         val key = "$sender|${body.trim().hashCode()}|${body.length}"
         val id = dao.insertExpense(
@@ -34,7 +50,7 @@ object ExpenseRecorder {
                 category = rule?.category,
                 merchant = p.merchant,
                 card = p.card,
-                source = "SMS",
+                source = source,
                 rawText = body,
                 timestamp = timestamp,
                 smsKey = key,

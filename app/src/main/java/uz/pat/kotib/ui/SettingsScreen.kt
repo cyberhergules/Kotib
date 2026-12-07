@@ -127,13 +127,78 @@ fun SettingsScreen() {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
+        // ---------------- Bank ilovalari ----------------
+        SectionTitle("Bank ilovasi bildirishnomalari")
+        Text(
+            "Bank ilovasi (Uzum, Kapitalbank, TBC, Click, Payme…) to'lov haqida bildirishnoma yuborganda Kotib uni o'qib, harajatni yozadi. " +
+                "Faqat siz tanlagan ilovalar o'qiladi.",
+            modifier = Modifier.padding(horizontal = 16.dp),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        PermRow("🔔 Bildirishnomalarni o'qish", "Ro'yxatdan \"Kotib: bank to'lovlari\" ni yoqing", Perms.notifListener(ctx), t) {
+            Perms.open(ctx, Perms.notifListenerIntent())
+        }
+        var bankApps by remember { mutableStateOf(prefs.bankApps) }
+        var pickBank by remember { mutableStateOf(false) }
+        bankApps.forEach { pkg ->
+            val label = remember(pkg) {
+                try {
+                    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+                } catch (_: Exception) {
+                    pkg
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("🏦", fontSize = 20.sp)
+                Spacer(Modifier.width(12.dp))
+                Text(label, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    bankApps = bankApps - pkg
+                    prefs.bankApps = bankApps
+                }) { Text("✕", color = ExpenseRed) }
+            }
+        }
+        TextButton(onClick = { pickBank = true }, modifier = Modifier.padding(start = 8.dp)) { Text("+ Bank ilovasini qo'shish") }
+        if (pickBank) {
+            AppPickerDialog(
+                onDismiss = { pickBank = false },
+                onPick = { a ->
+                    pickBank = false
+                    bankApps = bankApps + a.pkg
+                    prefs.bankApps = bankApps
+                },
+                title = "Bank ilovasini tanlang",
+            )
+        }
+        val log = remember(t) { prefs.notifLog }
+
         // ---------------- SMS tekshirgich ----------------
-        SectionTitle("SMS tekshirish")
+        SectionTitle("SMS / bildirishnoma tekshirish")
         var sample by remember { mutableStateOf("") }
+        if (log.isNotEmpty()) {
+            Text(
+                "Bank ilovalaridan kelgan oxirgi bildirishnomalar (bosing — tekshirgichga tushadi):",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        log.forEach { line ->
+            val parts = line.split('|', limit = 4)
+            if (parts.size == 4) {
+                ListRow(
+                    title = parts[3].replace('\n', ' '),
+                    sub = uz.pat.kotib.util.T.time(parts[0].toLongOrNull() ?: 0L) + " · " + parts[1],
+                    leading = if (parts[2] == "1") "✅" else "❌",
+                    onClick = { sample = parts[3] },
+                )
+            }
+        }
         OutlinedTextField(
             value = sample,
             onValueChange = { sample = it },
-            label = { Text("Bank SMS matnini shu yerga qo'ying") },
+            label = { Text("SMS yoki bildirishnoma matnini shu yerga qo'ying") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             minLines = 3,
         )

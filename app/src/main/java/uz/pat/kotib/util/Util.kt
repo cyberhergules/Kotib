@@ -76,6 +76,21 @@ class Prefs(context: Context) {
         get() = sp.getLong("hourlyRate", 0L)
         set(v) = sp.edit().putLong("hourlyRate", v).apply()
 
+    /** Bildirishnomasi o'qiladigan bank ilovalari (paket nomlari) */
+    var bankApps: Set<String>
+        get() = sp.getStringSet("bankApps", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("bankApps", v).apply()
+
+    /** Oxirgi o'qilgan bank bildirishnomalari (sozlash uchun): "vaqt|paket|1/0|matn" */
+    val notifLog: List<String>
+        get() = (sp.getString("notifLog", "") ?: "").split('\u0001').filter { it.isNotBlank() }
+
+    fun logNotif(pkg: String, text: String, ok: Boolean) {
+        val line = "${System.currentTimeMillis()}|$pkg|${if (ok) 1 else 0}|${text.replace('\u0001', ' ').take(400)}"
+        val list = (listOf(line) + notifLog).take(15)
+        sp.edit().putString("notifLog", list.joinToString("\u0001")).apply()
+    }
+
     val cardMap: Map<String, String>
         get() = cards.split(',', ';', '\n').mapNotNull { part ->
             val p = part.trim()

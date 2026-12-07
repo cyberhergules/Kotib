@@ -22,6 +22,11 @@ object Perms {
     fun bgLocation(ctx: Context) = has(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
     fun overlay(ctx: Context) = Settings.canDrawOverlays(ctx)
 
+    fun notifListener(ctx: Context): Boolean =
+        androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+
+    fun notifListenerIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
     fun usage(ctx: Context): Boolean {
         val ops = ctx.getSystemService(AppOpsManager::class.java)
         val mode = ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName)

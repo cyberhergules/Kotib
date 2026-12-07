@@ -22,6 +22,10 @@ interface KotibDao {
     @Delete
     suspend fun deleteExpense(e: Expense)
 
+    /** Bir xil to'lov SMS va bank ilovasidan ikki marta kelmasligi uchun */
+    @Query("SELECT * FROM expenses WHERE amount = :amount AND isIncome = :isIncome AND timestamp BETWEEN :fromTs AND :toTs LIMIT 1")
+    suspend fun findSimilar(amount: Long, isIncome: Boolean, fromTs: Long, toTs: Long): Expense?
+
     @Query("SELECT * FROM expenses WHERE id = :id")
     suspend fun expense(id: Long): Expense?
 

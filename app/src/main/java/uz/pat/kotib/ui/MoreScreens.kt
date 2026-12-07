@@ -236,7 +236,7 @@ fun AlarmsScreen() {
 
 // ======================= Ilova limitlari =======================
 
-private data class AppInfo(val pkg: String, val label: String)
+data class AppInfo(val pkg: String, val label: String)
 
 @Composable
 fun LimitsScreen(nav: (String) -> Unit) {
@@ -383,7 +383,7 @@ fun LimitsScreen(nav: (String) -> Unit) {
 }
 
 @Composable
-private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (AppInfo) -> Unit) {
+fun AppPickerDialog(onDismiss: () -> Unit, onPick: (AppInfo) -> Unit, title: String = "Ilovani tanlang") {
     val ctx = LocalContext.current
     var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var query by remember { mutableStateOf("") }
@@ -401,7 +401,7 @@ private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (AppInfo) -> Unit) {
     val shown = apps.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ilovani tanlang") },
+        title = { Text(title) },
         text = {
             Column {
                 OutlinedTextField(query, { query = it }, label = { Text("Qidirish") }, singleLine = true, modifier = Modifier.fillMaxWidth())
