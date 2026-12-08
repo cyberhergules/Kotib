@@ -59,7 +59,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uz.pat.kotib.data.AppDb
+import uz.pat.kotib.data.Habit
 import uz.pat.kotib.data.Task
+import uz.pat.kotib.tasks.HabitOps
 import uz.pat.kotib.tasks.QuickParse
 import uz.pat.kotib.tasks.TaskOps
 import uz.pat.kotib.util.T
@@ -238,16 +240,21 @@ fun TasksScreen() {
     val weekEndS = today.plusDays(7).toString()
     val projects = (open.map { it.project } + done.map { it.project }).filter { it.isNotBlank() }.distinct().sorted()
 
-    androidx.compose.runtime.LaunchedEffect(Unit) { withContext(Dispatchers.IO) { TaskOps.rollRoutines(ctx) } }
+    androidx.compose.runtime.LaunchedEffect(Unit) { withContext(Dispatchers.IO) { HabitOps.convertRoutineTasks(ctx) } }
 
-    // Har kungi vazifalar (odatlar) alohida bo'limda turadi
-    val routineOpen = open.filter { TaskOps.isRoutine(it) && (project == null || it.project == project) }
-    val routineToday = routineOpen.filter { it.date != null && it.date <= todayS }.sortedBy { it.time ?: "99" } +
-        done.filter { TaskOps.isRoutine(it) && it.date == todayS && (project == null || it.project == project) }
-    val routineDone = routineToday.count { it.done }
+    // Har kungi vazifalar (odatlar): har kuni ro'yxatda, har kuni alohida belgilanadi
+    val habits by remember { dao.habits() }.collectAsState(initial = emptyList())
+    val histFrom = today.minusDays(400).toString()
+    val checks by remember(todayS) { dao.checksBetween(histFrom, tomorrowS) }.collectAsState(initial = emptyList())
+    val marks by remember { dao.dayMarks() }.collectAsState(initial = emptyList())
+    val prefs = remember { uz.pat.kotib.util.Prefs(ctx) }
+    val cal = remember(marks) { uz.pat.kotib.util.WorkCal(marks.associateBy { it.date }, prefs.sixDayWeek) }
+    val checkedBy = checks.groupBy { it.habitId }.mapValues { e -> e.value.map { it.date }.toSet() }
+    val habitsToday = habits.filter { HabitOps.isActive(it, today, cal) }
+    val habitsDone = habitsToday.count { todayS in (checkedBy[it.id] ?: emptySet()) }
+    var editingHabit by remember { mutableStateOf<Habit?>(null) }
 
-    val base = (if (filter == TaskFilter.DONE) done else open.filter { !TaskOps.isRoutine(it) })
-        .filter { project == null || it.project == project }
+    val base = (if (filter == TaskFilter.DONE) done else open).filter { project == null || it.project == project }
     val overdue = base.filter { it.date != null && it.date < todayS }
     val todayL = base.filter { it.date == todayS }
     val tomorrowL = base.filter { it.date == tomorrowS }
@@ -261,10 +268,7 @@ fun TasksScreen() {
             "Shu hafta" to weekL, "Keyinroq" to laterL, "Sanasiz" to noDateL,
         )
         TaskFilter.TODAY -> listOf("Muddati o'tgan" to overdue, "Bugun" to todayL)
-        TaskFilter.ROUTINE -> listOf(
-            "Har kuni" to routineOpen.filter { it.repeat == "DAILY" },
-            "Ish kunlari" to routineOpen.filter { it.repeat == "WORKDAYS" },
-        )
+        TaskFilter.ROUTINE -> emptyList()
         TaskFilter.NODATE -> listOf("Sanasiz" to noDateL)
         TaskFilter.DONE -> listOf("Bajarilgan" to base)
     }.filter { it.second.isNotEmpty() }
@@ -298,7 +302,7 @@ fun TasksScreen() {
                     val count = when (f) {
                         TaskFilter.ALL -> open.size
                         TaskFilter.TODAY -> open.count { it.date != null && it.date <= todayS }
-                        TaskFilter.ROUTINE -> routineOpen.size
+                        TaskFilter.ROUTINE -> habits.size
                         TaskFilter.NODATE -> open.count { it.date == null }
                         TaskFilter.DONE -> -1
                     }
@@ -317,48 +321,59 @@ fun TasksScreen() {
                 }
             }
         }
-        // ---- Har kuni: bugungi odatlar ro'yxati ----
+        // ---- Har kuni: har kungi vazifalar (bugun qildimmi?) ----
         if (filter == TaskFilter.ALL || filter == TaskFilter.TODAY || filter == TaskFilter.ROUTINE) {
-            item(key = "routine_head") {
+            item(key = "habit_head") {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        if (filter == TaskFilter.ROUTINE) "TAKRORLANADIGAN VAZIFALAR" else "HAR KUNI" + if (routineToday.isNotEmpty()) " · $routineDone / ${routineToday.size}" else "",
+                        if (filter == TaskFilter.ROUTINE) "HAR KUNGI VAZIFALAR" else "HAR KUNI" + if (habitsToday.isNotEmpty()) " · $habitsDone / ${habitsToday.size}" else "",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (habitsToday.isNotEmpty() && habitsDone == habitsToday.size) HabitGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = {
-                        editing = Task(title = "", date = todayS, repeat = "DAILY")
-                    }) { Text("+ Har kungi vazifa", fontSize = 13.sp) }
+                        editingHabit = Habit(title = "", startDate = todayS)
+                    }) { Text("+ Har kungi", fontSize = 13.sp) }
                 }
             }
-            if (filter != TaskFilter.ROUTINE) {
-                if (routineToday.isEmpty()) {
-                    item(key = "routine_empty") {
-                        Text(
-                            "Har kuni qilinadigan ishlarni qo'shing (masalan: sport, kitob o'qish, hisobotni tekshirish). " +
-                                "Ular har kuni o'zi paydo bo'ladi, bajarilmay qolsa — keyingi kunga ko'chadi.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                        )
-                    }
-                } else {
-                    items(routineToday, key = { "r" + it.id }) { t ->
-                        Column(Modifier.padding(start = 8.dp)) {
-                            TaskRow(t, onToggle = { toggle(t) }, onClick = { editing = t }, showDate = false)
-                            HorizontalDivider(Modifier.padding(start = 44.dp, end = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-                    }
+            val list = if (filter == TaskFilter.ROUTINE) habits else habitsToday
+            if (list.isEmpty()) {
+                item(key = "habit_empty") {
+                    Text(
+                        "Har kuni qilinadigan ishlar (masalan: onamga tel, sport). Qo'shishda muddatdan \"↻ Har kuni\" ni tanlang yoki \"+ Har kungi\" ni bosing.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
+            items(list, key = { "hb" + it.id }) { h ->
+                val set = checkedBy[h.id] ?: emptySet()
+                val streak = HabitOps.streak(h, set, cal, today)
+                val (mDone, mDue) = HabitOps.monthStats(h, set, cal, java.time.YearMonth.from(today), today)
+                Column(Modifier.padding(start = 8.dp)) {
+                    HabitRow(
+                        h,
+                        done = todayS in set,
+                        missed = false,
+                        enabled = HabitOps.isActive(h, today, cal),
+                        meta = listOfNotNull(
+                            if (streak >= 2) "🔥 $streak kun" else null,
+                            if (filter == TaskFilter.ROUTINE) "bu oy $mDone/$mDue" else null,
+                        ).joinToString(" · ").ifBlank { null },
+                        onToggle = { scope.launch { withContext(Dispatchers.IO) { HabitOps.toggle(ctx, h, today) } } },
+                        onClick = { editingHabit = h },
+                    )
+                    HorizontalDivider(Modifier.padding(start = 44.dp, end = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
-        if (groups.isEmpty() && filter != TaskFilter.ROUTINE && !(filter != TaskFilter.DONE && routineToday.isNotEmpty())) {
+        if (groups.isEmpty() && filter != TaskFilter.ROUTINE && !(filter != TaskFilter.DONE && habitsToday.isNotEmpty())) {
             item {
                 Text(
                     if (filter == TaskFilter.DONE) "Hali bajarilgan vazifa yo'q." else "Bu yerda vazifa yo'q. Yuqoridagi maydonga yozing — masalan: \"ertaga 10:00 hujjatlarni topshirish !\"",
@@ -388,6 +403,8 @@ fun TasksScreen() {
         item { Spacer(Modifier.height(40.dp)) }
     }
 
+    HabitDialogHost(editingHabit, checkedBy, cal) { editingHabit = null }
+
     editing?.let { t ->
         TaskEditDialog(
             initial = t,
@@ -403,6 +420,32 @@ fun TasksScreen() {
             },
         )
     }
+}
+
+@Composable
+private fun HabitDialogHost(editing: Habit?, checkedBy: Map<Long, Set<String>>, cal: uz.pat.kotib.util.WorkCal, onClose: () -> Unit) {
+    val h = editing ?: return
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val today = LocalDate.now()
+    val set = checkedBy[h.id] ?: emptySet()
+    val stats = if (h.id == 0L) null else {
+        val (d, n) = HabitOps.monthStats(h, set, cal, java.time.YearMonth.from(today), today)
+        "Bu oy: $d / $n kun · ketma-ket: ${HabitOps.streak(h, set, cal, today)} kun"
+    }
+    HabitEditDialog(
+        habit = h,
+        stats = stats,
+        onDismiss = onClose,
+        onSave = { nh ->
+            onClose()
+            scope.launch { withContext(Dispatchers.IO) { HabitOps.save(ctx, nh) } }
+        },
+        onDelete = {
+            onClose()
+            scope.launch { withContext(Dispatchers.IO) { HabitOps.archive(ctx, h) } }
+        },
+    )
 }
 
 @Composable
@@ -448,15 +491,33 @@ fun TaskEditDialog(
                 SubLabel("Muddat")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val today = LocalDate.now()
-                    Pill("Bugun", date == today.toString()) { date = today.toString() }
-                    Pill("Ertaga", date == today.plusDays(1).toString()) { date = today.plusDays(1).toString() }
+                    val routine = HabitOps.isRoutineRepeat(repeat)
+                    fun plain() { if (routine) repeat = "" }
+                    Pill("Bugun", date == today.toString() && !routine) { date = today.toString(); plain() }
+                    Pill("Ertaga", date == today.plusDays(1).toString() && !routine) { date = today.plusDays(1).toString(); plain() }
+                    Pill("↻ Har kuni", routine) {
+                        if (!routine) repeat = "DAILY"
+                        date = today.toString()
+                    }
                     val d = date
-                    val custom = d != null && d != today.toString() && d != today.plusDays(1).toString()
+                    val custom = !routine && d != null && d != today.toString() && d != today.plusDays(1).toString()
                     Pill(if (custom && d != null) "📅 " + TaskOps.dateLabel(d, null) else "📅 Sana…", custom) {
                         val b = d?.let { LocalDate.parse(it) } ?: today
-                        DatePickerDialog(ctx, { _, y, m, dd -> date = LocalDate.of(y, m + 1, dd).toString() }, b.year, b.monthValue - 1, b.dayOfMonth).show()
+                        DatePickerDialog(ctx, { _, y, m, dd -> date = LocalDate.of(y, m + 1, dd).toString(); plain() }, b.year, b.monthValue - 1, b.dayOfMonth).show()
                     }
                     Pill("Sanasiz", d == null) { date = null; time = null; repeat = "" }
+                }
+                if (HabitOps.isRoutineRepeat(repeat)) {
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Pill("Har kuni", repeat == "DAILY") { repeat = "DAILY" }
+                        Pill("Faqat ish kunlari", repeat == "WORKDAYS") { repeat = "WORKDAYS" }
+                    }
+                    Text(
+                        "Har kuni ro'yxatda turadi, har kuni \"qildim\" deb belgilaysiz. Kalendarda qaysi kuni qilgan-qilmaganingiz ko'rinadi.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
                 if (date != null) {
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -467,12 +528,14 @@ fun TaskEditDialog(
                         if (time != null) Pill("Eslatmasiz", false) { time = null }
                     }
                 }
-                SubLabel("Takrorlash")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TaskOps.REPEATS.forEach { (k, label) ->
-                        Pill(if (k.isEmpty()) label else "↻ $label", repeat == k) {
-                            repeat = k
-                            if (k.isNotEmpty() && date == null) date = LocalDate.now().toString()
+                if (!HabitOps.isRoutineRepeat(repeat)) {
+                    SubLabel("Takrorlash")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TaskOps.REPEATS.filter { !HabitOps.isRoutineRepeat(it.first) }.forEach { (k, label) ->
+                            Pill(if (k.isEmpty()) label else "↻ $label", repeat == k) {
+                                repeat = k
+                                if (k.isNotEmpty() && date == null) date = LocalDate.now().toString()
+                            }
                         }
                     }
                 }

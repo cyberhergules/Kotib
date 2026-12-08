@@ -14,10 +14,16 @@ object TaskOps {
 
     val REPEATS = listOf("" to "Takrorlanmaydi", "DAILY" to "Har kuni", "WORKDAYS" to "Ish kunlari", "WEEKLY" to "Har hafta", "MONTHLY" to "Har oy")
 
-    fun repeatLabel(r: String): String = REPEATS.firstOrNull { it.first == r }?.second ?: ""
+    fun repeatLabel(r: String): String = if (r.isEmpty()) "" else REPEATS.firstOrNull { it.first == r }?.second ?: ""
 
     suspend fun save(ctx: Context, task: Task): Long {
         val dao = AppDb.get(ctx).dao()
+        // "Har kuni" / "Ish kunlari" — oddiy vazifa emas, har kuni belgilanadigan odat
+        if (HabitOps.isRoutineRepeat(task.repeat)) {
+            HabitOps.fromTask(ctx, task)
+            if (task.id != 0L) delete(ctx, task)
+            return 0L
+        }
         val t = task.copy(updatedAt = System.currentTimeMillis())
         val id = dao.upsertTask(t)
         val real = if (t.id == 0L) t.copy(id = id) else t
@@ -88,7 +94,7 @@ object TaskOps {
     /** Takrorlanadigan vazifaning keyingisini yaratadi (Notion'dan "bajarildi" kelganda ham) */
     suspend fun spawnNext(ctx: Context, t: Task) {
         val d = t.date ?: return
-        if (t.repeat.isEmpty()) return
+        if (t.repeat.isEmpty() || HabitOps.isRoutineRepeat(t.repeat)) return
         val next = nextDate(ctx, LocalDate.parse(d), t.repeat)
         save(ctx, t.copy(id = 0, date = next.toString(), done = false, notionId = null, createdAt = System.currentTimeMillis()))
     }

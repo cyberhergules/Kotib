@@ -180,3 +180,28 @@ data class DayMark(
         const val WORK = "WORK"
     }
 }
+
+
+/** Har kungi odat (masalan: "onamga tel"). Har kuni alohida belgilanadi. */
+@Entity(tableName = "habits")
+data class Habit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    /** "DAILY" — har kuni, "WORKDAYS" — faqat ish kunlari */
+    val repeat: String = "DAILY",
+    /** Eslatma vaqti "HH:mm" yoki null */
+    val time: String? = null,
+    /** Shu sanadan boshlab hisoblanadi (yyyy-MM-dd) */
+    val startDate: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** O'chirilgan (tarixi saqlanadi) */
+    val archived: Boolean = false,
+)
+
+/** Odat shu kuni bajarilgan (yozuv bo'lsa — bajarilgan) */
+@Entity(tableName = "habit_checks", primaryKeys = ["habitId", "date"])
+data class HabitCheck(
+    val habitId: Long,
+    val date: String,
+    val at: Long = System.currentTimeMillis(),
+)

@@ -118,6 +118,14 @@
             android:exported="false" />
 
         <receiver
+            android:name=".tasks.HabitReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".tasks.HabitDoneReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".ui.RecReceiver"
             android:exported="false" />
 

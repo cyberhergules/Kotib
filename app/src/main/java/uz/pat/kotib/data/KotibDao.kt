@@ -259,4 +259,39 @@ interface KotibDao {
 
     @Delete
     suspend fun deleteAlarm(a: Alarm)
+
+    // ---------- Har kungi odatlar ----------
+    @Query("SELECT * FROM habits WHERE archived = 0 ORDER BY CASE WHEN time IS NULL THEN 1 ELSE 0 END, time, id")
+    fun habits(): Flow<List<Habit>>
+
+    @Query("SELECT * FROM habits WHERE archived = 0 ORDER BY CASE WHEN time IS NULL THEN 1 ELSE 0 END, time, id")
+    suspend fun habitsNow(): List<Habit>
+
+    @Query("SELECT * FROM habits WHERE id = :id")
+    suspend fun habit(id: Long): Habit?
+
+    @Upsert
+    suspend fun upsertHabit(h: Habit): Long
+
+    @Query("UPDATE habits SET archived = 1 WHERE id = :id")
+    suspend fun archiveHabit(id: Long)
+
+    @Query("SELECT * FROM habit_checks WHERE date >= :from AND date < :to")
+    fun checksBetween(from: String, to: String): Flow<List<HabitCheck>>
+
+    @Query("SELECT * FROM habit_checks WHERE date >= :from AND date < :to")
+    suspend fun checksBetweenNow(from: String, to: String): List<HabitCheck>
+
+    @Query("SELECT COUNT(*) FROM habit_checks WHERE habitId = :id AND date = :date")
+    suspend fun isChecked(id: Long, date: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCheck(c: HabitCheck)
+
+    @Query("DELETE FROM habit_checks WHERE habitId = :id AND date = :date")
+    suspend fun deleteCheck(id: Long, date: String)
+
+    /** Eski usulda "har kuni" deb yozilgan vazifalar (odatga aylantirish uchun) */
+    @Query("SELECT * FROM tasks WHERE repeat IN ('DAILY', 'WORKDAYS')")
+    suspend fun routineTasks(): List<Task>
 }

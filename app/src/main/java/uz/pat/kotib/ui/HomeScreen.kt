@@ -41,6 +41,7 @@ import uz.pat.kotib.MainActivity
 import uz.pat.kotib.alarm.AlarmScheduler
 import uz.pat.kotib.data.AppDb
 import uz.pat.kotib.data.Task
+import uz.pat.kotib.tasks.HabitOps
 import uz.pat.kotib.tasks.TaskOps
 import uz.pat.kotib.util.Perms
 import uz.pat.kotib.util.Prefs
@@ -85,7 +86,13 @@ fun HomeScreen(nav: (String) -> Unit) {
     }
     val off = cal.isOff(today)
     val status = cal.describe(today).removePrefix("🎉 ").removePrefix("💼 ")
-    val total = due.size + doneToday.size
+    val habits by remember { dao.habits() }.collectAsState(initial = emptyList())
+    val habitChecks by remember(todayKey) { dao.checksBetween(todayKey, today.plusDays(1).toString()) }.collectAsState(initial = emptyList())
+    val habitsToday = habits.filter { HabitOps.isActive(it, today, cal) }
+    val checkedToday = habitChecks.map { it.habitId }.toSet()
+    val habitsDone = habitsToday.count { it.id in checkedToday }
+    val total = due.size + doneToday.size + habitsToday.size
+    val doneCount = doneToday.size + habitsDone
     val shown = (due + doneToday).take(6)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
@@ -129,16 +136,28 @@ fun HomeScreen(nav: (String) -> Unit) {
         MinimalCard(Modifier.padding(top = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Bugungi vazifalar", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("${doneToday.size} / $total bajarildi", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("$doneCount / $total bajarildi", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             LinearProgressIndicator(
-                progress = { if (total == 0) 0f else doneToday.size.toFloat() / total },
+                progress = { if (total == 0) 0f else doneCount.toFloat() / total },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(6.dp),
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 drawStopIndicator = {},
                 gapSize = 0.dp,
             )
-            if (shown.isEmpty()) {
+            habitsToday.forEach { h ->
+                HabitRow(
+                    h,
+                    done = h.id in checkedToday,
+                    missed = false,
+                    enabled = true,
+                    meta = null,
+                    onToggle = { scope.launch { withContext(Dispatchers.IO) { HabitOps.toggle(ctx, h, today) } } },
+                    onClick = { nav(MainActivity.SCREEN_TASKS) },
+                )
+            }
+            if (habitsToday.isNotEmpty() && shown.isNotEmpty()) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (shown.isEmpty() && habitsToday.isEmpty()) {
                 Text("Bugunga vazifa yo'q. Pastdan qo'shing.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             shown.forEachIndexed { i, t ->

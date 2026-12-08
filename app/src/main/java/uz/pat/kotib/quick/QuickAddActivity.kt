@@ -457,7 +457,6 @@ class QuickAddActivity : ComponentActivity() {
         var day by remember { mutableStateOf(0) } // 0 bugun, 1 ertaga, -1 sanasiz
         var time by remember { mutableStateOf<String?>(null) }
         var priority by remember { mutableStateOf(0) }
-        var repeat by remember { mutableStateOf("") }
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -465,9 +464,9 @@ class QuickAddActivity : ComponentActivity() {
             if (title.isBlank()) return
             val p = QuickParse.parse(title)
             val today = LocalDate.now()
-            val rep = p.repeat.ifEmpty { repeat }
+            val rep = p.repeat.ifEmpty { if (day == 2) "DAILY" else "" }
             val date = p.date ?: when (day) {
-                0 -> today
+                0, 2 -> today
                 1 -> today.plusDays(1)
                 else -> if (rep.isNotEmpty()) today else null
             }
@@ -481,7 +480,7 @@ class QuickAddActivity : ComponentActivity() {
             )
             scope.launch {
                 withContext(Dispatchers.IO) { TaskOps.save(applicationContext, task) }
-                Toast.makeText(applicationContext, "✓ Vazifa: ${task.title}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(applicationContext, (if (rep == "DAILY" || rep == "WORKDAYS") "✓ Har kuni: " else "✓ Vazifa: ") + task.title, Toast.LENGTH_SHORT).show()
                 close()
             }
         }
@@ -500,29 +499,11 @@ class QuickAddActivity : ComponentActivity() {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("Bugun", day == 0) { day = 0 }
                 Chip("Ertaga", day == 1) { day = 1 }
-                Chip("Sanasiz", day == -1) {
-                    day = -1
-                    repeat = ""
-                }
+                Chip("↻ Har kuni", day == 2) { day = 2 }
+                Chip("Sanasiz", day == -1) { day = -1 }
                 Chip(if (time != null) "🕒 $time" else "🕒 Vaqt", time != null) {
                     val now = java.time.LocalTime.now()
                     TimePickerDialog(this@QuickAddActivity, { _, h, m -> time = T.hm(h, m) }, now.hour + 1, 0, true).show()
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("Bir martalik", repeat == "") { repeat = "" }
-                Chip("↻ Har kuni", repeat == "DAILY") {
-                    repeat = "DAILY"
-                    if (day == -1) day = 0
-                }
-                Chip("↻ Ish kunlari", repeat == "WORKDAYS") {
-                    repeat = "WORKDAYS"
-                    if (day == -1) day = 0
-                }
-                Chip("↻ Har hafta", repeat == "WEEKLY") {
-                    repeat = "WEEKLY"
-                    if (day == -1) day = 0
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -532,7 +513,7 @@ class QuickAddActivity : ComponentActivity() {
                 Chip("🔴 Muhim", priority == 2) { priority = 2 }
             }
             Text(
-                "Matnda ham yozsa bo'ladi: \"ertaga 15:00\", \"juma\", \"!\" — muhim, \"#ish\" — teg",
+                if (day == 2) "Har kuni ro'yxatda turadi, har kuni \"qildim\" deb belgilaysiz." else "Matnda ham yozsa bo'ladi: \"ertaga 15:00\", \"juma\", \"!\" — muhim, \"#ish\" — teg",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),

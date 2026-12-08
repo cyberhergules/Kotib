@@ -304,6 +304,15 @@ object NotionSync {
         }
     }
 
+    /** "onamga tel=1|sport=0" — kompyuter paneli uchun bugungi odatlar */
+    private suspend fun habitStatus(ctx: Context, today: LocalDate): String {
+        val dao = AppDb.get(ctx).dao()
+        val cal = WorkCal.load(ctx)
+        val checked = dao.checksBetweenNow(today.toString(), today.plusDays(1).toString()).map { it.habitId }.toSet()
+        return dao.habitsNow().filter { uz.pat.kotib.tasks.HabitOps.isActive(it, today, cal) }
+            .joinToString("|") { it.title.replace("|", "/").replace("=", "-") + "=" + (if (it.id in checked) "1" else "0") }
+    }
+
     private suspend fun pushStatus(ctx: Context, token: String, db: String) {
         val dao = AppDb.get(ctx).dao()
         val prefs = Prefs(ctx)
@@ -319,6 +328,7 @@ object NotionSync {
             "Kun holati" to cal.describe(today).removePrefix("🎉 ").removePrefix("💼 "),
             "Dam kunlari" to offDays,
             "Joy eslatmalari" to dao.activePlacesNow().take(3).joinToString(" | ") { it.title + (if (it.note.isNotBlank()) " — " + it.note else "") },
+            "Odatlar" to habitStatus(ctx, today),
             "Yangilangan" to "${today} ${T.time(System.currentTimeMillis())}",
         )
         val existing = queryAll(token, db).associate { page ->
@@ -338,7 +348,7 @@ object NotionSync {
 class NotionWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         try {
-            uz.pat.kotib.tasks.TaskOps.rollRoutines(applicationContext)
+            uz.pat.kotib.tasks.HabitOps.convertRoutineTasks(applicationContext)
         } catch (_: Exception) {
         }
         val msg = NotionSync.syncNow(applicationContext)

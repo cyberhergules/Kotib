@@ -75,7 +75,9 @@ class KotibWidget : AppWidgetProvider() {
             )
             v.setTextViewText(R.id.w_today, today.som())
             v.setTextViewText(R.id.w_alarm, "⏰ " + (alarm ?: "—"))
-            v.setTextViewText(R.id.w_tasks, if (dueTasks > 0) "Bugun: $dueTasks ta vazifa" else "Bugun vazifa yo'q")
+            val (hDone, hTotal) = uz.pat.kotib.tasks.HabitOps.todayCounts(app)
+            val taskLine = if (dueTasks > 0) "Bugun: $dueTasks ta vazifa" else "Bugun vazifa yo'q"
+            v.setTextViewText(R.id.w_tasks, if (hTotal > 0) "$taskLine\n↻ Har kuni: $hDone / $hTotal" else taskLine)
 
             CHIP_IDS.forEachIndexed { i, id ->
                 val name = top.getOrNull(i)

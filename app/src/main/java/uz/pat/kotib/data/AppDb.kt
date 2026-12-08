@@ -28,9 +28,9 @@ val DEFAULT_CATEGORIES = listOf(
     entities = [
         Expense::class, Category::class, MerchantRule::class, AppLimit::class,
         PlaceReminder::class, WorkDay::class, Alarm::class, Debt::class, WorkTrip::class,
-        Task::class, DayMark::class,
+        Task::class, DayMark::class, Habit::class, HabitCheck::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -114,10 +114,25 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** v6 -> v7: har kungi odatlar */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `habits` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `repeat` TEXT NOT NULL, `time` TEXT, `startDate` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `archived` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `habit_checks` (`habitId` INTEGER NOT NULL, `date` TEXT NOT NULL, " +
+                        "`at` INTEGER NOT NULL, PRIMARY KEY(`habitId`, `date`))",
+                )
+            }
+        }
+
         fun get(context: Context): AppDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "kotib.db")
                 .addCallback(seed)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
                 .also { instance = it }
         }

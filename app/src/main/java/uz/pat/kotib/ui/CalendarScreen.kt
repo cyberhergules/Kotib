@@ -60,6 +60,7 @@ import uz.pat.kotib.data.AppDb
 import uz.pat.kotib.data.DayMark
 import uz.pat.kotib.data.Task
 import uz.pat.kotib.data.WorkDay
+import uz.pat.kotib.tasks.HabitOps
 import uz.pat.kotib.tasks.TaskOps
 import uz.pat.kotib.trips.WorkReport
 import uz.pat.kotib.util.Holidays
@@ -94,6 +95,11 @@ fun CalendarScreen() {
     val cal = remember(marks) { WorkCal(marks.associateBy { it.date }, prefs.sixDayWeek) }
     val byDate = days.associateBy { it.date }
     val openByDate = tasks.filter { !it.done }.groupBy { it.date }
+    // Har kungi vazifalar: oy bo'yicha belgilar
+    val habits by remember { dao.habits() }.collectAsState(initial = emptyList())
+    val monthChecks by remember(month) { dao.checksBetween(fromDate, toDate) }.collectAsState(initial = emptyList())
+    val selChecks by remember(selected) { dao.checksBetween(selected.toString(), selected.plusDays(1).toString()) }.collectAsState(initial = emptyList())
+    val checksByDate = monthChecks.groupBy { it.date }.mapValues { e -> e.value.map { it.habitId }.toSet() }
 
     var editWork by remember { mutableStateOf<LocalDate?>(null) }
     var editTask by remember { mutableStateOf<Task?>(null) }
@@ -162,9 +168,17 @@ fun CalendarScreen() {
                                         },
                                     )
                                 }
+                                val activeH = if (date.isAfter(today)) emptyList() else habits.filter { HabitOps.isActive(it, date, cal) }
+                                val doneH = checksByDate[date.toString()]?.let { set -> activeH.count { it.id in set } } ?: 0
                                 Row(Modifier.height(6.dp).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                     repeat(nTasks.coerceAtMost(3)) { Dot(MaterialTheme.colorScheme.primary) }
                                     if (hasWork) Dot(WorkGreen)
+                                    if (activeH.isNotEmpty() && doneH > 0) {
+                                        Box(
+                                            Modifier.size(width = 8.dp, height = 4.dp)
+                                                .background(if (doneH == activeH.size) HabitGreen else Color(0xFFF5A524), RoundedCornerShape(2.dp)),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -176,6 +190,12 @@ fun CalendarScreen() {
             Text("dam / bayram", fontSize = 12.sp, color = OffRed)
             Row(verticalAlignment = Alignment.CenterVertically) { Dot(MaterialTheme.colorScheme.primary); Text(" vazifa", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(verticalAlignment = Alignment.CenterVertically) { Dot(WorkGreen); Text(" qo'shimcha ish", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (habits.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(width = 8.dp, height = 4.dp).background(HabitGreen, RoundedCornerShape(2.dp)))
+                    Text(" har kuni", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
 
         // ---------- Tanlangan kun ----------
@@ -194,8 +214,33 @@ fun CalendarScreen() {
                     modifier = Modifier.weight(1f),
                 )
             }
-            if (selTasks.isEmpty()) {
+            val selHabits = habits.filter { HabitOps.isActive(it, selected, cal) }
+            val selChecked = selChecks.map { it.habitId }.toSet()
+            if (selTasks.isEmpty() && selHabits.isEmpty()) {
                 Text("Vazifa yo'q", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            if (selHabits.isNotEmpty()) {
+                val nDone = selHabits.count { it.id in selChecked }
+                Text(
+                    "HAR KUNI · $nDone / ${selHabits.size}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (nDone == selHabits.size) HabitGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                selHabits.forEach { h ->
+                    val isDone = h.id in selChecked
+                    HabitRow(
+                        h,
+                        done = isDone,
+                        missed = !isDone && selected.isBefore(today),
+                        enabled = !selected.isAfter(today),
+                        meta = null,
+                        onToggle = { scope.launch { withContext(Dispatchers.IO) { HabitOps.toggle(ctx, h, selected) } } },
+                        onClick = { scope.launch { withContext(Dispatchers.IO) { if (!selected.isAfter(today)) HabitOps.toggle(ctx, h, selected) } } },
+                    )
+                }
+                if (selTasks.isNotEmpty()) Text("VAZIFALAR", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
             selTasks.forEach { t ->
                 TaskRow(
