@@ -41,3 +41,27 @@ jobs:
           name: Kotib v0.1.${{ github.run_number }}
           body: "Telefonda shu sahifani oching va Kotib.apk faylini yuklab o'rnating."
           files: Kotib.apk
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Kompyuter panelini yig'ish
+        run: dotnet publish desktop/KotibDesktop/KotibDesktop.csproj -c Release -o out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KotibPanel-exe
+          path: out/KotibPanel.exe
+
+      - name: Release'ga qo'shish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          files: out/KotibPanel.exe
