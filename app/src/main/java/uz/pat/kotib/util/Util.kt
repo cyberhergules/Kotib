@@ -81,6 +81,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("sixDayWeek", false)
         set(v) = sp.edit().putBoolean("sixDayWeek", v).apply()
 
+    /** To'liq ish kuni vaqti (buxgalter hisobotidagi "Полный день (9:00 до 18:00)") */
+    var workStart: String
+        get() = sp.getString("workStart", "09:00") ?: "09:00"
+        set(v) = sp.edit().putString("workStart", v).apply()
+
+    var workEnd: String
+        get() = sp.getString("workEnd", "18:00") ?: "18:00"
+        set(v) = sp.edit().putString("workEnd", v).apply()
+
     /** Qo'shimcha ish haqi koeffitsienti (masalan, 2 — ikki barobar) */
     var overtimeMultiplier: Float
         get() = sp.getFloat("overtimeMultiplier", 2f)

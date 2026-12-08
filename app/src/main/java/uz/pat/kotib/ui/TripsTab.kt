@@ -405,10 +405,6 @@ fun ReportDialog(month: YearMonth, defaultWork: Boolean, defaultTrips: Boolean, 
         text = {
             Column {
                 OutlinedTextField(name, { name = it }, label = { Text("Ism familiyangiz") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                    Checkbox(checked = work, onCheckedChange = { work = it })
-                    Text("Qo'shimcha ish kunlari")
-                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = trips, onCheckedChange = { trips = it })
                     Text("Ish yo'li harajatlari (taksi)")

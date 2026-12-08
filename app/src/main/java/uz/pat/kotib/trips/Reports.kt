@@ -225,3 +225,73 @@ object Reports {
         ctx.startActivity(Intent.createChooser(i, "Buxgalterga yuborish").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
+
+/**
+ * Buxgalterga qo'shimcha ish hisoboti — foydalanuvchining odatiy shaklida, summasiz:
+ *
+ * Полный день (9:00 до 18:00)
+ * 03.10.2026
+ *
+ * По часу
+ * 03.10.2026 18:00 до 21:00
+ */
+object WorkReport {
+    private val dmy = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+
+    /** "09:00" -> "9:00" */
+    fun short(t: String): String = if (t.length == 5 && t[0] == '0') t.substring(1) else t
+
+    private fun minutes(t: String): Int? {
+        val p = t.split(":")
+        val h = p.getOrNull(0)?.toIntOrNull() ?: return null
+        val m = p.getOrNull(1)?.toIntOrNull() ?: 0
+        return h * 60 + m
+    }
+
+    /** Oraliq soati; tugash boshlanishdan kichik bo'lsa — yarim tundan o'tgan (22:00 до 2:00 = 4 soat) */
+    fun hoursBetween(start: String?, end: String?): Double {
+        val s = start?.let { minutes(it) } ?: return 0.0
+        val e = end?.let { minutes(it) } ?: return 0.0
+        var diff = e - s
+        if (diff <= 0) diff += 24 * 60
+        return diff / 60.0
+    }
+
+    fun text(days: List<WorkDay>, workStart: String, workEnd: String): String {
+        val sorted = days.sortedBy { it.date }
+        val full = sorted.filter { it.fullDay }
+        val hourly = sorted.filter { (it.startTime != null && it.endTime != null) || (!it.fullDay && it.hours > 0) }
+        return buildString {
+            if (full.isNotEmpty()) {
+                appendLine("Полный день (${short(workStart)} до ${short(workEnd)})")
+                full.forEach { appendLine(LocalDate.parse(it.date).format(dmy)) }
+            }
+            if (hourly.isNotEmpty()) {
+                if (full.isNotEmpty()) {
+                    appendLine()
+                    appendLine()
+                }
+                appendLine("По часу")
+                hourly.forEach { w ->
+                    val d = LocalDate.parse(w.date).format(dmy)
+                    val s = w.startTime
+                    val e = w.endTime
+                    if (s != null && e != null) appendLine("$d ${short(s)} до ${short(e)}")
+                    else appendLine("$d — ${fmtHours(w.hours)} ч")
+                }
+            }
+        }.trimEnd()
+    }
+
+    suspend fun load(ctx: Context, month: YearMonth): String {
+        val dao = AppDb.get(ctx).dao()
+        val days = dao.workDaysNow(month.atDay(1).toString(), month.plusMonths(1).atDay(1).toString())
+        val p = Prefs(ctx)
+        return text(days, p.workStart, p.workEnd)
+    }
+
+    fun share(ctx: Context, text: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        ctx.startActivity(Intent.createChooser(i, "Buxgalterga yuborish").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}

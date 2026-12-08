@@ -20,8 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import android.app.TimePickerDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import android.app.TimePickerDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +56,7 @@ import uz.pat.kotib.data.DayMark
 import uz.pat.kotib.data.Task
 import uz.pat.kotib.data.WorkDay
 import uz.pat.kotib.tasks.TaskOps
+import uz.pat.kotib.trips.WorkReport
 import uz.pat.kotib.util.Holidays
 import uz.pat.kotib.util.Prefs
 import uz.pat.kotib.util.T
@@ -273,7 +278,7 @@ fun CalendarScreen() {
         )
     }
 
-    if (report) ReportDialog(month, defaultWork = true, defaultTrips = true) { report = false }
+    if (report) WorkReportDialog(month) { report = false }
 
     editWork?.let { date ->
         val existing = byDate[date.toString()]
@@ -282,6 +287,9 @@ fun CalendarScreen() {
             existing = existing,
             rate = prefs.hourlyRate,
             multiplier = prefs.overtimeMultiplier,
+            workStart = prefs.workStart,
+            workEnd = prefs.workEnd,
+            isOffDay = cal.isOff(date),
             onDismiss = { editWork = null },
             onSave = { w ->
                 editWork = null
@@ -380,56 +388,136 @@ private fun WorkDayDialog(
     existing: WorkDay?,
     rate: Long,
     multiplier: Float,
+    workStart: String,
+    workEnd: String,
+    isOffDay: Boolean,
     onDismiss: () -> Unit,
     onSave: (WorkDay) -> Unit,
     onDelete: () -> Unit,
 ) {
-    var hours by remember { mutableStateOf(existing?.hours?.let { fmtHours(it) } ?: "8") }
-    var amount by remember { mutableStateOf(existing?.amount?.takeIf { it > 0 }?.toString() ?: "") }
+    val ctx = LocalContext.current
+    // Yangi yozuv: dam kunida — to'liq kun, ish kunida — ishdan keyin soatbay
+    var full by remember { mutableStateOf(existing?.fullDay ?: isOffDay) }
+    var hourly by remember { mutableStateOf(existing?.let { it.startTime != null } ?: !isOffDay) }
+    var start by remember { mutableStateOf(existing?.startTime ?: workEnd) }
+    var end by remember { mutableStateOf(existing?.endTime ?: "21:00") }
     var note by remember { mutableStateOf(existing?.note ?: "") }
-    val h = hours.replace(',', '.').toDoubleOrNull() ?: 0.0
-    val autoAmount = if (rate > 0) (h * rate * multiplier).toLong() else 0L
+
+    val fullHours = WorkReport.hoursBetween(workStart, workEnd)
+    val h = (if (full) fullHours else 0.0) + (if (hourly) WorkReport.hoursBetween(start, end) else 0.0)
+    val amount = if (rate > 0) (h * rate * multiplier).toLong() else 0L
+
+    fun pick(cur: String, set: (String) -> Unit) {
+        val p = cur.split(":")
+        TimePickerDialog(ctx, { _, hh, mm -> set(T.hm(hh, mm)) }, p[0].toIntOrNull() ?: 18, p.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Qo'shimcha ish · ${T.dayTitle(date)}") },
         text = {
             Column {
-                OutlinedTextField(
-                    value = hours,
-                    onValueChange = { hours = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(5) },
-                    label = { Text("Soat") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it.filter { ch -> ch.isDigit() }.take(12) },
-                    label = { Text(if (rate > 0) "Summa (bo'sh = ${autoAmount.som()}, ${fmtMult(multiplier)})" else "Summa, so'm (ixtiyoriy)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { full = !full }) {
+                    Checkbox(checked = full, onCheckedChange = { full = it })
+                    Column {
+                        Text("Полный день", fontWeight = FontWeight.SemiBold)
+                        Text("${WorkReport.short(workStart)} до ${WorkReport.short(workEnd)} · ${fmtHours(fullHours)} soat", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { hourly = !hourly }) {
+                    Checkbox(checked = hourly, onCheckedChange = { hourly = it })
+                    Text("По часу", fontWeight = FontWeight.SemiBold)
+                }
+                if (hourly) {
+                    Row(Modifier.padding(start = 12.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Pill(WorkReport.short(start), true) { pick(start) { start = it } }
+                        Text("до")
+                        Pill(WorkReport.short(end), true) { pick(end) { end = it } }
+                        Text("· ${fmtHours(WorkReport.hoursBetween(start, end))} s", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Izoh") },
+                    label = { Text("Izoh (faqat o'zingiz uchun)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 )
+                Text(
+                    "Jami: ${fmtHours(h)} soat" + (if (amount > 0) " · sizga ${amount.som()} (${fmtMult(multiplier)})" else ""),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                Text("Summa buxgalterga yuborilmaydi.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
             TextButton(enabled = h > 0, onClick = {
-                val a = amount.toLongOrNull() ?: autoAmount
-                onSave(WorkDay(date.toString(), h, a, note.trim()))
+                onSave(
+                    WorkDay(
+                        date = date.toString(),
+                        hours = h,
+                        amount = amount,
+                        note = note.trim(),
+                        fullDay = full,
+                        startTime = if (hourly) start else null,
+                        endTime = if (hourly) end else null,
+                    ),
+                )
             }) { Text("Saqlash") }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (existing != null) TextButton(onClick = onDelete) { Text("O'chirish", color = ExpenseRed) }
                 TextButton(onClick = onDismiss) { Text("Bekor") }
+            }
+        },
+    )
+}
+
+/** Buxgalterga: faqat sizning odatiy shaklingiz, summasiz */
+@Composable
+private fun WorkReportDialog(month: YearMonth, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var text by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(month) {
+        text = withContext(Dispatchers.IO) { WorkReport.load(ctx, month) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Buxgalterga · ${T.monthName(month)}") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                val t = text
+                when {
+                    t == null -> Text("Tayyorlanmoqda…")
+                    t.isBlank() -> Text("Bu oyda qo'shimcha ish belgilanmagan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> Text(
+                        t,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !text.isNullOrBlank(), onClick = {
+                text?.let { WorkReport.share(ctx, it) }
+                onDismiss()
+            }) { Text("Yuborish") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(enabled = !text.isNullOrBlank(), onClick = {
+                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Hisobot", text.orEmpty()))
+                    android.widget.Toast.makeText(ctx, "Nusxa olindi", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Nusxa") }
+                TextButton(onClick = onDismiss) { Text("Yopish") }
             }
         },
     )

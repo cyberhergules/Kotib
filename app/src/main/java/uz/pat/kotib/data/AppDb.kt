@@ -30,7 +30,7 @@ val DEFAULT_CATEGORIES = listOf(
         PlaceReminder::class, WorkDay::class, Alarm::class, Debt::class, WorkTrip::class,
         Task::class, DayMark::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -97,10 +97,20 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** v4 -> v5: qo'shimcha ish — to'liq kun va soatbay oraliq */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `work_days` ADD COLUMN `fullDay` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `work_days` ADD COLUMN `startTime` TEXT")
+                db.execSQL("ALTER TABLE `work_days` ADD COLUMN `endTime` TEXT")
+                db.execSQL("UPDATE `work_days` SET `fullDay` = 1 WHERE `hours` >= 8")
+            }
+        }
+
         fun get(context: Context): AppDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "kotib.db")
                 .addCallback(seed)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also { instance = it }
         }

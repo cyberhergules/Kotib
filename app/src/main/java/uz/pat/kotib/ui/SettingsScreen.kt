@@ -275,6 +275,24 @@ fun SettingsScreen() {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
+        var wStart by remember { mutableStateOf(prefs.workStart) }
+        var wEnd by remember { mutableStateOf(prefs.workEnd) }
+        Text(
+            "To'liq ish kuni (Полный день)",
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+        )
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pill(uz.pat.kotib.trips.WorkReport.short(wStart), true) {
+                val p = wStart.split(":")
+                android.app.TimePickerDialog(ctx, { _, h, m -> wStart = uz.pat.kotib.util.T.hm(h, m); prefs.workStart = wStart }, p[0].toIntOrNull() ?: 9, p.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
+            }
+            Text("до")
+            Pill(uz.pat.kotib.trips.WorkReport.short(wEnd), true) {
+                val p = wEnd.split(":")
+                android.app.TimePickerDialog(ctx, { _, h, m -> wEnd = uz.pat.kotib.util.T.hm(h, m); prefs.workEnd = wEnd }, p[0].toIntOrNull() ?: 18, p.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
+            }
+        }
         var mult by remember { mutableStateOf(prefs.overtimeMultiplier) }
         Text(
             "Qo'shimcha ish haqi koeffitsienti",

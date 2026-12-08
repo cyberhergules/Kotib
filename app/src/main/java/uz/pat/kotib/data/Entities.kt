@@ -62,9 +62,16 @@ data class PlaceReminder(
 @Entity(tableName = "work_days")
 data class WorkDay(
     @PrimaryKey val date: String,
+    /** Jami soat (to'liq kun + soatbay) */
     val hours: Double,
+    /** Faqat o'zingiz uchun (buxgalterga yuborilmaydi) */
     val amount: Long = 0,
     val note: String = "",
+    /** Полный день (masalan 9:00–18:00) */
+    @ColumnInfo(defaultValue = "0") val fullDay: Boolean = false,
+    /** По часу: boshlanish va tugash, "HH:mm" (tugash ertasi kunga o'tishi mumkin) */
+    val startTime: String? = null,
+    val endTime: String? = null,
 )
 
 /** days — bitmask: Du=1, Se=2, Ch=4, Pa=8, Ju=16, Sh=32, Ya=64. 0 = bir martalik */
