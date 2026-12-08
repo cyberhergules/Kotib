@@ -164,6 +164,36 @@ fun QuickAddField(defaultDate: LocalDate? = null, placeholder: String = "Vazifa 
         }
     }
 
+    var dialogTask by remember { mutableStateOf<Task?>(null) }
+
+    /** "+" — to'liq oyna: yozilgan matn bo'lsa, undan sana/vaqt/muhimlik oldindan to'ldiriladi */
+    fun openDialog() {
+        val raw = text.trim()
+        val r = if (raw.isEmpty()) null else QuickParse.parse(raw)
+        val date = r?.date ?: defaultDate ?: LocalDate.now()
+        dialogTask = Task(
+            title = r?.title.orEmpty(),
+            date = date.toString(),
+            time = r?.time,
+            priority = r?.priority ?: 0,
+            project = r?.project.orEmpty(),
+            repeat = r?.repeat.orEmpty(),
+        )
+    }
+
+    dialogTask?.let { t ->
+        TaskEditDialog(
+            initial = t,
+            onDismiss = { dialogTask = null },
+            onSave = { nt ->
+                dialogTask = null
+                text = ""
+                scope.launch { withContext(Dispatchers.IO) { TaskOps.save(ctx, nt) } }
+            },
+            onDelete = { dialogTask = null },
+        )
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = text,
@@ -181,7 +211,7 @@ fun QuickAddField(defaultDate: LocalDate? = null, placeholder: String = "Vazifa 
             modifier = Modifier.weight(1f),
         )
         Button(
-            onClick = { submit() },
+            onClick = { openDialog() },
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.size(52.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),

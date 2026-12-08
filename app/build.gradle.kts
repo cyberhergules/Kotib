@@ -13,8 +13,8 @@ android {
         applicationId = "uz.pat.kotib"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
     }
 
     // Bitta doimiy kalit: yangi versiyani eskisining ustidan o'rnatish mumkin bo'lsin
@@ -74,6 +74,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     // Skrinshotdan summani o'qish (Google Play Services orqali, ilova hajmini oshirmaydi)
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
 }

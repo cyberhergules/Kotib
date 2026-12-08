@@ -152,19 +152,9 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
             }
             item {
                 OutlinedButton(
-                    onClick = {
-                        if (Perms.sms(ctx)) runImport()
-                        else smsLauncher.launch(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS))
-                    },
-                    enabled = !importing,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                ) { Text(if (importing) "Import qilinmoqda…" else "📥 Eski SMS'lardan import (60 kun)") }
-            }
-            item {
-                OutlinedButton(
                     onClick = { xlsxLauncher.launch(arrayOf("*/*")) },
                     enabled = !importing,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 ) { Text("📊 Bank ko'chirmasidan import (Excel)") }
             }
 

@@ -324,6 +324,73 @@ fun SettingsScreen() {
             androidx.compose.material3.Switch(checked = tripsExp, onCheckedChange = { tripsExp = it; prefs.tripsToExpenses = it })
         }
 
+        // ---------------- Notion ----------------
+        SectionTitle("Notion (kompyuter paneli bilan sinxron)")
+        var nToken by remember { mutableStateOf(prefs.notionToken) }
+        var nResult by remember { mutableStateOf(prefs.notionLastResult) }
+        var syncing by remember { mutableStateOf(false) }
+        OutlinedTextField(
+            value = nToken,
+            onValueChange = { nToken = it.trim(); prefs.notionToken = nToken },
+            label = { Text("Notion integratsiya kaliti (ntn_… yoki secret_…)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(enabled = nToken.isNotBlank() && !syncing, onClick = {
+                syncing = true
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { uz.pat.kotib.sync.NotionSync.syncNow(ctx) }
+                    uz.pat.kotib.sync.NotionSync.schedulePeriodic(ctx)
+                    nResult = r
+                    syncing = false
+                }
+            }) { Text(if (syncing) "Sinxronlanmoqda…" else "Hozir sinxronlash") }
+            Spacer(Modifier.width(12.dp))
+            Text(nResult, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        }
+        Text(
+            "Vazifalar Notion'dagi \"Kotib vazifalar\" bazasi bilan har 15 daqiqada va har o'zgarishda sinxronlanadi.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+
+        // ---------------- Eslab qolingan do'konlar ----------------
+        SectionTitle("Eslab qolingan do'konlar")
+        val rules by remember { dao.rules() }.collectAsState(initial = emptyList())
+        if (rules.isEmpty()) {
+            Text(
+                "Hozircha yo'q. Harajatga kategoriya tanlaganingizda Kotib do'konni eslab qoladi.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        rules.forEach { r ->
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(r.merchant, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("→ ${r.category}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.deleteRule(r) } } }) {
+                    Text("Unutish", color = ExpenseRed)
+                }
+            }
+        }
+        if (rules.isNotEmpty()) {
+            TextButton(
+                onClick = { scope.launch { withContext(Dispatchers.IO) { dao.clearRules() } } },
+                modifier = Modifier.padding(start = 8.dp),
+            ) { Text("Hammasini unutish", color = ExpenseRed) }
+        }
+        Text(
+            "Noto'g'ri eslab qolgan bo'lsa — \"Unutish\" ni bosing yoki harajatning kategoriyasini o'zgartiring: Kotib yangisini eslab qoladi.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+
         // ---------------- Kategoriyalar ----------------
         SectionTitle("Kategoriyalar")
         val categories by remember { dao.categories() }.collectAsState(initial = emptyList())

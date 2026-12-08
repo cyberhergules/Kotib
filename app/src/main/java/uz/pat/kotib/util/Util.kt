@@ -95,6 +95,32 @@ class Prefs(context: Context) {
         get() = sp.getFloat("overtimeMultiplier", 2f)
         set(v) = sp.edit().putFloat("overtimeMultiplier", v).apply()
 
+    /** Notion integratsiya kaliti (secret_... / ntn_...) */
+    var notionToken: String
+        get() = sp.getString("notionToken", "") ?: ""
+        set(v) = sp.edit().putString("notionToken", v.trim()).apply()
+
+    var notionTasksDb: String
+        get() = sp.getString("notionTasksDb", "4305a08ce5798112aa70fd33deb0e5f7") ?: ""
+        set(v) = sp.edit().putString("notionTasksDb", v.trim()).apply()
+
+    var notionStatusDb: String
+        get() = sp.getString("notionStatusDb", "4305a08ce57981be84bbd130f48507b0") ?: ""
+        set(v) = sp.edit().putString("notionStatusDb", v.trim()).apply()
+
+    var notionLastSync: Long
+        get() = sp.getLong("notionLastSync", 0L)
+        set(v) = sp.edit().putLong("notionLastSync", v).apply()
+
+    var notionLastResult: String
+        get() = sp.getString("notionLastResult", "") ?: ""
+        set(v) = sp.edit().putString("notionLastResult", v).apply()
+
+    /** O'chirilgan vazifalarning Notion sahifalari (arxivlash navbati) */
+    var notionArchiveQueue: Set<String>
+        get() = sp.getStringSet("notionArchive", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("notionArchive", v).apply()
+
     /** "system", "light" yoki "dark" */
     var theme: String
         get() = sp.getString("theme", "system") ?: "system"

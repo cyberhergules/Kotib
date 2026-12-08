@@ -73,6 +73,18 @@ interface KotibDao {
     suspend fun deleteCategory(c: Category)
 
     // ---------- Do'kon qoidalari ----------
+    @Query("SELECT * FROM merchant_rules ORDER BY merchant")
+    fun rules(): Flow<List<MerchantRule>>
+
+    @Delete
+    suspend fun deleteRule(r: MerchantRule)
+
+    @Query("DELETE FROM merchant_rules")
+    suspend fun clearRules()
+
+    @Query("DELETE FROM expenses WHERE source IN ('SMS', 'APP', 'STMT') AND timestamp < :before")
+    suspend fun deleteAutoExpensesBefore(before: Long): Int
+
     @Query("SELECT * FROM merchant_rules WHERE merchant = :merchant")
     suspend fun ruleFor(merchant: String): MerchantRule?
 
@@ -196,8 +208,20 @@ interface KotibDao {
     @Delete
     suspend fun deleteTask(t: Task)
 
-    @Query("UPDATE tasks SET done = :done WHERE id = :id")
-    suspend fun setTaskDone(id: Long, done: Boolean)
+    @Query("UPDATE tasks SET done = :done, updatedAt = :ts WHERE id = :id")
+    suspend fun setTaskDone(id: Long, done: Boolean, ts: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM tasks WHERE updatedAt > :since")
+    suspend fun dirtyTasks(since: Long): List<Task>
+
+    @Query("SELECT * FROM tasks WHERE notionId = :nid LIMIT 1")
+    suspend fun taskByNotion(nid: String): Task?
+
+    @Query("SELECT * FROM tasks WHERE notionId IS NOT NULL")
+    suspend fun syncedTasks(): List<Task>
+
+    @Query("UPDATE tasks SET notionId = :nid WHERE id = :id")
+    suspend fun setNotionId(id: Long, nid: String)
 
     // ---------- Dam olish / ish kunlari belgilari ----------
     @Query("SELECT * FROM day_marks")

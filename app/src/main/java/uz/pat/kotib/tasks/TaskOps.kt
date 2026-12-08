@@ -16,10 +16,12 @@ object TaskOps {
 
     fun repeatLabel(r: String): String = REPEATS.firstOrNull { it.first == r }?.second ?: ""
 
-    suspend fun save(ctx: Context, t: Task): Long {
+    suspend fun save(ctx: Context, task: Task): Long {
         val dao = AppDb.get(ctx).dao()
+        val t = task.copy(updatedAt = System.currentTimeMillis())
         val id = dao.upsertTask(t)
         val real = if (t.id == 0L) t.copy(id = id) else t
+        uz.pat.kotib.sync.NotionSync.schedule(ctx)
         TaskReminders.schedule(ctx, real)
         KotibWidget.refresh(ctx)
         return real.id
@@ -33,20 +35,31 @@ object TaskOps {
         if (nowDone) {
             TaskReminders.cancel(ctx, t.id)
             val d = t.date
-            if (t.repeat.isNotEmpty() && d != null) {
-                val next = nextDate(ctx, LocalDate.parse(d), t.repeat)
-                save(ctx, t.copy(id = 0, date = next.toString(), done = false, createdAt = System.currentTimeMillis()))
-            }
+            if (t.repeat.isNotEmpty() && d != null) spawnNext(ctx, t)
         } else {
             TaskReminders.schedule(ctx, t.copy(done = false))
         }
         KotibWidget.refresh(ctx)
+        uz.pat.kotib.sync.NotionSync.schedule(ctx)
     }
 
     suspend fun delete(ctx: Context, t: Task) {
+        t.notionId?.let { nid ->
+            val p = uz.pat.kotib.util.Prefs(ctx)
+            p.notionArchiveQueue = p.notionArchiveQueue + nid
+            uz.pat.kotib.sync.NotionSync.schedule(ctx)
+        }
         TaskReminders.cancel(ctx, t.id)
         AppDb.get(ctx).dao().deleteTask(t)
         KotibWidget.refresh(ctx)
+    }
+
+    /** Takrorlanadigan vazifaning keyingisini yaratadi (Notion'dan "bajarildi" kelganda ham) */
+    suspend fun spawnNext(ctx: Context, t: Task) {
+        val d = t.date ?: return
+        if (t.repeat.isEmpty()) return
+        val next = nextDate(ctx, LocalDate.parse(d), t.repeat)
+        save(ctx, t.copy(id = 0, date = next.toString(), done = false, notionId = null, createdAt = System.currentTimeMillis()))
     }
 
     private suspend fun nextDate(ctx: Context, from: LocalDate, repeat: String): LocalDate {

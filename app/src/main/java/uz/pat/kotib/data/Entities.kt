@@ -164,6 +164,8 @@ data class Task(
     @ColumnInfo(defaultValue = "''") val project: String = "",
     /** "", DAILY, WEEKLY, MONTHLY, WORKDAYS */
     @ColumnInfo(defaultValue = "''") val repeat: String = "",
+    /** Oxirgi o'zgarish vaqti (Notion sinxronlash uchun) */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
 /** Kunni qo'lda belgilash: type = OFF (dam) yoki WORK (ish kuni) */

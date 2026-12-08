@@ -29,6 +29,16 @@ object Startup {
         val app = ctx.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // v0.8: eski avtomatik harajatlar va eslab qolingan qoidalarni bir marta tozalash
+                val prefs = uz.pat.kotib.util.Prefs(app)
+                if (prefs.once("reset_expenses_v08")) {
+                    val dao = AppDb.get(app).dao()
+                    dao.deleteAutoExpensesBefore(uz.pat.kotib.util.T.dayStart())
+                    dao.clearRules()
+                    uz.pat.kotib.widget.KotibWidget.refresh(app)
+                }
+                uz.pat.kotib.sync.NotionSync.schedulePeriodic(app)
+                uz.pat.kotib.sync.NotionSync.schedule(app)
                 AlarmScheduler.scheduleAll(app)
                 GeoManager.registerAll(app)
                 RecScheduler.schedule(app)
