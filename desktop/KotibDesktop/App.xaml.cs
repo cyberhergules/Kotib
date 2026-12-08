@@ -16,6 +16,12 @@ namespace KotibDesktop
         private PanelWindow panel;
         private WinForms.NotifyIcon tray;
         private bool startWasOpen;
+        private WinKeyWatcher keys;
+        private DateTime handledTap = DateTime.MinValue;
+        private DateTime suppressUntil = DateTime.MinValue;
+        private bool shownByStart;
+        private DateTime shownAt;
+        private IntPtr settledFg = IntPtr.Zero;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -27,6 +33,10 @@ namespace KotibDesktop
                 return;
             }
 
+            DispatcherUnhandledException += (s, a) => { Log.Write("XATO: " + a.Exception); a.Handled = true; };
+            AppDomain.CurrentDomain.UnhandledException += (s, a) => Log.Write("XATO: " + a.ExceptionObject);
+            Log.Write("Kotib paneli ishga tushdi. " + Environment.OSVersion);
+
             settings = AppSettings.Load();
             settings.ApplyAutoStart();
             panel = new PanelWindow(settings);
@@ -34,7 +44,10 @@ namespace KotibDesktop
             // Win+Shift+K
             var handle = new WindowInteropHelper(panel).EnsureHandle();
             HwndSource.FromHwnd(handle)?.AddHook(WndProc);
-            Win32.RegisterHotKey(handle, HotkeyId, Win32.MOD_WIN | Win32.MOD_SHIFT | Win32.MOD_NOREPEAT, 0x4B);
+            bool hk = Win32.RegisterHotKey(handle, HotkeyId, Win32.MOD_WIN | Win32.MOD_SHIFT | Win32.MOD_NOREPEAT, 0x4B);
+            Log.Write("Win+Shift+K: " + (hk ? "ulandi" : "band (boshqa dastur ishlatyapti)"));
+            keys = new WinKeyWatcher();
+            Log.Write("Start oynalari: " + Win32.StartDebug());
 
             SetupTray();
 
@@ -50,15 +63,54 @@ namespace KotibDesktop
         private void WatchStart()
         {
             if (!settings.ShowWithStart) return;
-            bool open = Win32.IsStartMenuForeground();
-            if (open && !startWasOpen && !panel.IsVisible) panel.ShowPassive();
-            if (!open && startWasOpen && panel.IsVisible && !panel.IsActive && !panel.Pinned)
+            var now = DateTime.Now;
+            bool open = Win32.IsStartOpen();
+            var panelHwnd = new WindowInteropHelper(panel).Handle;
+
+            // 1) Win tugmasi yolg'iz bosildi
+            if (keys != null && keys.LastTap > handledTap)
             {
-                // Start yopildi, foydalanuvchi panelni bosmagan bo'lsa — yashiramiz
+                handledTap = keys.LastTap;
+                if ((now - keys.LastTap).TotalMilliseconds < 1500)
+                {
+                    Log.Write($"Win bosildi. Oldingi oyna: {Win32.Describe(Win32.GetForegroundWindow())}; start={open}; panel={(panel.IsVisible ? "ko'rinadi" : "yashirin")}");
+                    if (panel.IsVisible && shownByStart && !panel.Pinned) { HidePanel(); startWasOpen = open; return; }
+                    if (!panel.IsVisible) { ShowFromStart(); startWasOpen = open; return; }
+                }
+            }
+
+            // 2) Start sichqoncha bilan ochildi
+            if (open && !startWasOpen && !panel.IsVisible && now > suppressUntil)
+            {
+                Log.Write("Start ochilgani aniqlandi: " + Win32.Describe(Win32.GetForegroundWindow()));
+                ShowFromStart();
+            }
+
+            // 3) Yopish
+            if (panel.IsVisible && shownByStart && !panel.Pinned && !panel.IsActive)
+            {
                 var fg = Win32.GetForegroundWindow();
-                if (fg != new WindowInteropHelper(panel).Handle) panel.Hide();
+                if (settledFg == IntPtr.Zero && (now - shownAt).TotalMilliseconds > 450) settledFg = fg;
+                bool startClosed = startWasOpen && !open;
+                bool focusMoved = settledFg != IntPtr.Zero && fg != settledFg && fg != panelHwnd && !open;
+                if ((startClosed || focusMoved) && fg != panelHwnd) HidePanel();
             }
             startWasOpen = open;
+        }
+
+        private void ShowFromStart()
+        {
+            shownByStart = true;
+            shownAt = DateTime.Now;
+            settledFg = IntPtr.Zero;
+            panel.ShowPassive();
+        }
+
+        private void HidePanel()
+        {
+            panel.Hide();
+            shownByStart = false;
+            suppressUntil = DateTime.Now.AddMilliseconds(700);
         }
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -66,7 +118,7 @@ namespace KotibDesktop
             if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyId)
             {
                 if (panel.IsVisible && panel.IsActive) panel.Hide();
-                else panel.ShowActive();
+                else { shownByStart = false; panel.ShowActive(); }
                 handled = true;
             }
             return IntPtr.Zero;
@@ -91,6 +143,7 @@ namespace KotibDesktop
             auto.CheckedChanged += (s, a) => { settings.AutoStart = auto.Checked; settings.Save(); settings.ApplyAutoStart(); };
             menu.Items.Add(auto);
             menu.Items.Add("Notion kaliti…", null, (s, a) => AskToken());
+            menu.Items.Add("Jurnalni ochish", null, (s, a) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Log.FilePath) { UseShellExecute = true }); } catch { } });
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add("Chiqish", null, (s, a) => Quit());
             tray.ContextMenuStrip = menu;
@@ -98,7 +151,7 @@ namespace KotibDesktop
             {
                 if (a.Button == WinForms.MouseButtons.Left)
                 {
-                    if (panel.IsVisible) panel.Hide(); else panel.ShowActive();
+                    if (panel.IsVisible) panel.Hide(); else { shownByStart = false; panel.ShowActive(); }
                 }
             };
         }
@@ -142,6 +195,7 @@ namespace KotibDesktop
 
         private void Quit()
         {
+            keys?.Dispose();
             try { Win32.UnregisterHotKey(new WindowInteropHelper(panel).Handle, HotkeyId); } catch { }
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
             Shutdown();
