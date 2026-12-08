@@ -108,6 +108,13 @@ class Prefs(context: Context) {
         get() = sp.getString("notionStatusDb", "4305a08ce57981be84bbd130f48507b0") ?: ""
         set(v) = sp.edit().putString("notionStatusDb", v.trim()).apply()
 
+    // Kompyuter bilan almashinadigan qolgan jadvallar ("Kotib" sahifasi ichida)
+    val notionExpensesDb: String get() = sp.getString("notionExpensesDb", "4305a08ce57981b694eed156dba16c7b") ?: ""
+    val notionDebtsDb: String get() = sp.getString("notionDebtsDb", "4305a08ce57981d1ab47cd5881b6fde5") ?: ""
+    val notionWorkDb: String get() = sp.getString("notionWorkDb", "4305a08ce5798111868bc196d7487f19") ?: ""
+    val notionHabitsDb: String get() = sp.getString("notionHabitsDb", "4305a08ce57981b2bd33d17bab954322") ?: ""
+    val notionChecksDb: String get() = sp.getString("notionChecksDb", "4305a08ce57981999401f3cf62218639") ?: ""
+
     var notionLastSync: Long
         get() = sp.getLong("notionLastSync", 0L)
         set(v) = sp.edit().putLong("notionLastSync", v).apply()

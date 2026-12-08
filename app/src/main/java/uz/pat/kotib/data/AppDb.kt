@@ -28,9 +28,9 @@ val DEFAULT_CATEGORIES = listOf(
     entities = [
         Expense::class, Category::class, MerchantRule::class, AppLimit::class,
         PlaceReminder::class, WorkDay::class, Alarm::class, Debt::class, WorkTrip::class,
-        Task::class, DayMark::class, Habit::class, HabitCheck::class,
+        Task::class, DayMark::class, Habit::class, HabitCheck::class, SyncDeleted::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -40,8 +40,36 @@ abstract class AppDb : RoomDatabase() {
         @Volatile
         private var instance: AppDb? = null
 
+        private const val NOW_MS = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
+
+        /** Sinxronlash uchun: o'zgargan qatorga vaqt qo'yish, o'chirilganini navbatga yozish */
+        fun createSyncTriggers(db: SupportSQLiteDatabase) {
+            val tables = listOf(
+                "expenses" to "id = NEW.id",
+                "debts" to "id = NEW.id",
+                "work_days" to "date = NEW.date",
+                "habits" to "id = NEW.id",
+                "habit_checks" to "habitId = NEW.habitId AND date = NEW.date",
+            )
+            for ((t, pk) in tables) {
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS kt_${t}_ins AFTER INSERT ON `$t` WHEN NEW.updatedAt = 0 " +
+                        "BEGIN UPDATE `$t` SET updatedAt = $NOW_MS WHERE $pk; END",
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS kt_${t}_upd AFTER UPDATE ON `$t` WHEN NEW.updatedAt = OLD.updatedAt " +
+                        "BEGIN UPDATE `$t` SET updatedAt = $NOW_MS, notionId = COALESCE(NEW.notionId, OLD.notionId) WHERE $pk; END",
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS kt_${t}_del AFTER DELETE ON `$t` WHEN OLD.notionId IS NOT NULL " +
+                        "BEGIN INSERT OR IGNORE INTO sync_deleted(notionId) VALUES (OLD.notionId); END",
+                )
+            }
+        }
+
         private val seed = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
+                createSyncTriggers(db)
                 DEFAULT_CATEGORIES.forEachIndexed { i, (name, emoji) ->
                     db.execSQL(
                         "INSERT INTO categories(name, emoji, sortOrder) VALUES(?, ?, ?)",
@@ -129,10 +157,22 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** v7 -> v8: harajat, qarz, qo'shimcha ish va odatlar ham Notion orqali kompyuter bilan */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (t in listOf("expenses", "debts", "work_days", "habits", "habit_checks")) {
+                    db.execSQL("ALTER TABLE `$t` ADD COLUMN `notionId` TEXT")
+                    db.execSQL("ALTER TABLE `$t` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                }
+                db.execSQL("CREATE TABLE IF NOT EXISTS `sync_deleted` (`notionId` TEXT NOT NULL, PRIMARY KEY(`notionId`))")
+                createSyncTriggers(db)
+            }
+        }
+
         fun get(context: Context): AppDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "kotib.db")
                 .addCallback(seed)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
                 .also { instance = it }
         }

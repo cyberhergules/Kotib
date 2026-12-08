@@ -285,7 +285,7 @@ interface KotibDao {
     @Query("SELECT COUNT(*) FROM habit_checks WHERE habitId = :id AND date = :date")
     suspend fun isChecked(id: Long, date: String): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCheck(c: HabitCheck)
 
     @Query("DELETE FROM habit_checks WHERE habitId = :id AND date = :date")
@@ -294,4 +294,65 @@ interface KotibDao {
     /** Eski usulda "har kuni" deb yozilgan vazifalar (odatga aylantirish uchun) */
     @Query("SELECT * FROM tasks WHERE repeat IN ('DAILY', 'WORKDAYS')")
     suspend fun routineTasks(): List<Task>
+
+    // ---------- Notion sinxronlash (harajat, qarz, qo'shimcha ish, odatlar) ----------
+    @Query("SELECT * FROM expenses WHERE notionId IS NULL OR updatedAt > :since")
+    suspend fun dirtyExpenses(since: Long): List<Expense>
+
+    @Query("SELECT * FROM expenses WHERE notionId = :nid LIMIT 1")
+    suspend fun expenseByNotion(nid: String): Expense?
+
+    @Query("UPDATE expenses SET notionId = :nid, updatedAt = :ts WHERE id = :id")
+    suspend fun setExpenseNotion(id: Long, nid: String, ts: Long)
+
+    @Query("SELECT * FROM debts WHERE notionId IS NULL OR updatedAt > :since")
+    suspend fun dirtyDebts(since: Long): List<Debt>
+
+    @Query("SELECT * FROM debts WHERE notionId = :nid LIMIT 1")
+    suspend fun debtByNotion(nid: String): Debt?
+
+    @Query("UPDATE debts SET notionId = :nid, updatedAt = :ts WHERE id = :id")
+    suspend fun setDebtNotion(id: Long, nid: String, ts: Long)
+
+    @Update
+    suspend fun updateDebt(d: Debt)
+
+    @Query("SELECT * FROM work_days WHERE notionId IS NULL OR updatedAt > :since")
+    suspend fun dirtyWorkDays(since: Long): List<WorkDay>
+
+    @Query("SELECT * FROM work_days WHERE date = :date")
+    suspend fun workDay(date: String): WorkDay?
+
+    @Query("SELECT * FROM work_days WHERE notionId = :nid LIMIT 1")
+    suspend fun workDayByNotion(nid: String): WorkDay?
+
+    @Query("UPDATE work_days SET notionId = :nid, updatedAt = :ts WHERE date = :date")
+    suspend fun setWorkDayNotion(date: String, nid: String, ts: Long)
+
+    @Query("SELECT * FROM habits WHERE notionId IS NULL OR updatedAt > :since")
+    suspend fun dirtyHabits(since: Long): List<Habit>
+
+    @Query("SELECT * FROM habits WHERE notionId = :nid LIMIT 1")
+    suspend fun habitByNotion(nid: String): Habit?
+
+    @Query("UPDATE habits SET notionId = :nid, updatedAt = :ts WHERE id = :id")
+    suspend fun setHabitNotion(id: Long, nid: String, ts: Long)
+
+    @Query("SELECT * FROM habit_checks WHERE notionId IS NULL OR updatedAt > :since")
+    suspend fun dirtyChecks(since: Long): List<HabitCheck>
+
+    @Query("SELECT * FROM habit_checks WHERE notionId = :nid LIMIT 1")
+    suspend fun checkByNotion(nid: String): HabitCheck?
+
+    @Query("SELECT * FROM habit_checks WHERE habitId = :habitId AND date = :date")
+    suspend fun check(habitId: Long, date: String): HabitCheck?
+
+    @Query("UPDATE habit_checks SET notionId = :nid, updatedAt = :ts WHERE habitId = :habitId AND date = :date")
+    suspend fun setCheckNotion(habitId: Long, date: String, nid: String, ts: Long)
+
+    @Query("SELECT notionId FROM sync_deleted")
+    suspend fun deletedNotionIds(): List<String>
+
+    @Query("DELETE FROM sync_deleted WHERE notionId = :nid")
+    suspend fun clearDeleted(nid: String)
 }

@@ -20,6 +20,17 @@ class KotibApp : Application() {
         super.onCreate()
         Notifier.createChannels(this)
         Startup.run(this)
+        // Harajat, qarz, qo'shimcha ish yoki odat o'zgarsa — kompyuterga yuborish (bir necha soniyadan keyin)
+        val app = this
+        Thread {
+            AppDb.get(app).invalidationTracker.addObserver(
+                object : androidx.room.InvalidationTracker.Observer(arrayOf("expenses", "debts", "work_days", "habits", "habit_checks")) {
+                    override fun onInvalidated(tables: Set<String>) {
+                        uz.pat.kotib.sync.NotionSync.schedule(app)
+                    }
+                },
+            )
+        }.start()
     }
 }
 

@@ -22,6 +22,10 @@ data class Expense(
     val note: String = "",
     /** Bir SMS ikki marta yozilmasligi uchun */
     val smsKey: String? = null,
+    /** Notion sahifasi (kompyuter bilan sinxronlash) */
+    val notionId: String? = null,
+    /** Oxirgi o'zgarish (SQLite trigger o'zi qo'yadi) */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
 @Entity(tableName = "categories")
@@ -72,6 +76,10 @@ data class WorkDay(
     /** По часу: boshlanish va tugash, "HH:mm" (tugash ertasi kunga o'tishi mumkin) */
     val startTime: String? = null,
     val endTime: String? = null,
+    /** Notion sahifasi (kompyuter bilan sinxronlash) */
+    val notionId: String? = null,
+    /** Oxirgi o'zgarish (SQLite trigger o'zi qo'yadi) */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
 /** days — bitmask: Du=1, Se=2, Ch=4, Pa=8, Ju=16, Sh=32, Ya=64. 0 = bir martalik */
@@ -101,6 +109,10 @@ data class Debt(
     val kind: String,
     val timestamp: Long = System.currentTimeMillis(),
     val note: String = "",
+    /** Notion sahifasi (kompyuter bilan sinxronlash) */
+    val notionId: String? = null,
+    /** Oxirgi o'zgarish (SQLite trigger o'zi qo'yadi) */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
 object DebtKind {
@@ -196,6 +208,10 @@ data class Habit(
     val createdAt: Long = System.currentTimeMillis(),
     /** O'chirilgan (tarixi saqlanadi) */
     val archived: Boolean = false,
+    /** Notion sahifasi (kompyuter bilan sinxronlash) */
+    val notionId: String? = null,
+    /** Oxirgi o'zgarish (SQLite trigger o'zi qo'yadi) */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
 /** Odat shu kuni bajarilgan (yozuv bo'lsa — bajarilgan) */
@@ -204,4 +220,12 @@ data class HabitCheck(
     val habitId: Long,
     val date: String,
     val at: Long = System.currentTimeMillis(),
+    /** Notion sahifasi (kompyuter bilan sinxronlash) */
+    val notionId: String? = null,
+    /** Oxirgi o'zgarish (SQLite trigger o'zi qo'yadi) */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
+
+/** Telefonda o'chirilgan, Notion'da ham arxivlanishi kerak bo'lgan sahifalar (trigger to'ldiradi) */
+@Entity(tableName = "sync_deleted")
+data class SyncDeleted(@PrimaryKey val notionId: String)

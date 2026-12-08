@@ -69,7 +69,7 @@ object NotionSync {
 
     // ---------------- HTTP ----------------
 
-    private fun call(token: String, method: String, path: String, body: JSONObject? = null): JSONObject {
+    internal fun call(token: String, method: String, path: String, body: JSONObject? = null): JSONObject {
         val c = URL(API + path).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 15_000
@@ -91,7 +91,7 @@ object NotionSync {
         return if (text.isBlank()) JSONObject() else JSONObject(text)
     }
 
-    private fun queryAll(token: String, db: String, filter: JSONObject? = null): List<JSONObject> {
+    internal fun queryAll(token: String, db: String, filter: JSONObject? = null): List<JSONObject> {
         val out = ArrayList<JSONObject>()
         var cursor: String? = null
         do {
@@ -108,10 +108,10 @@ object NotionSync {
 
     // ---------------- Xususiyatlar ----------------
 
-    private fun text(s: String): JSONArray =
+    internal fun text(s: String): JSONArray =
         if (s.isEmpty()) JSONArray() else JSONArray().put(JSONObject().put("text", JSONObject().put("content", s.take(1900))))
 
-    private fun select(name: String?) =
+    internal fun select(name: String?) =
         if (name.isNullOrBlank()) JSONObject().put("select", JSONObject.NULL) else JSONObject().put("select", JSONObject().put("name", name))
 
     private fun props(t: Task): JSONObject {
@@ -135,7 +135,7 @@ object NotionSync {
         return p
     }
 
-    private fun plain(arr: JSONArray?): String {
+    internal fun plain(arr: JSONArray?): String {
         if (arr == null) return ""
         val sb = StringBuilder()
         for (i in 0 until arr.length()) sb.append(arr.getJSONObject(i).optString("plain_text"))
@@ -289,7 +289,12 @@ object NotionSync {
                 }
             }
 
-            // 4) Holat (kompyuter paneli uchun)
+            // 4) Harajat, qarz, qo'shimcha ish, har kungi vazifalar
+            val (p2, l2) = DataSync.run(ctx, token, lastSync)
+            pushed += p2
+            pulled += l2
+
+            // 5) Holat (kompyuter paneli uchun)
             if (statusDb.isNotBlank()) pushStatus(ctx, token, statusDb)
 
             prefs.notionLastSync = startedAt
@@ -329,6 +334,12 @@ object NotionSync {
             "Dam kunlari" to offDays,
             "Joy eslatmalari" to dao.activePlacesNow().take(3).joinToString(" | ") { it.title + (if (it.note.isNotBlank()) " — " + it.note else "") },
             "Odatlar" to habitStatus(ctx, today),
+            "Kategoriyalar" to dao.categoriesNow().joinToString("|") { it.emoji + " " + it.name },
+            "Kartalar" to prefs.cardMap.entries.joinToString("|") { it.key + "=" + it.value },
+            "Standart to'lov" to prefs.defaultPay,
+            "Soat narxi" to prefs.hourlyRate.toString(),
+            "Koeffitsient" to prefs.overtimeMultiplier.toString(),
+            "Ish vaqti" to prefs.workStart + "-" + prefs.workEnd,
             "Yangilangan" to "${today} ${T.time(System.currentTimeMillis())}",
         )
         val existing = queryAll(token, db).associate { page ->
