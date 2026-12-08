@@ -172,7 +172,21 @@ private fun AddPlaceDialog(onDismiss: () -> Unit, onSave: (PlaceReminder) -> Uni
     var coordsText by remember { mutableStateOf("") }
     var radius by remember { mutableIntStateOf(150) }
     var status by remember { mutableStateOf<String?>(null) }
-    val coords = GeoManager.parseCoords(coordsText)
+    var resolved by remember { mutableStateOf<uz.pat.kotib.places.PlaceResolver.Point?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    // Yandex / Google havolasi yoki ulashilgan matn — koordinata o'zi qidiriladi
+    androidx.compose.runtime.LaunchedEffect(coordsText) {
+        resolved = null
+        if (coordsText.contains("http") || coordsText.contains("geo:")) {
+            kotlinx.coroutines.delay(500)
+            searching = true
+            val shared = uz.pat.kotib.places.PlaceResolver.parseShared(coordsText)
+            resolved = withContext(Dispatchers.IO) { uz.pat.kotib.places.PlaceResolver.resolve(ctx.applicationContext, shared) }
+            searching = false
+            if (title.isBlank() && shared.name.isNotBlank()) title = shared.name
+        }
+    }
+    val coords = (if (coordsText.contains("http")) null else GeoManager.parseCoords(coordsText)) ?: resolved?.let { it.lat to it.lng }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -196,13 +210,21 @@ private fun AddPlaceDialog(onDismiss: () -> Unit, onSave: (PlaceReminder) -> Uni
                 OutlinedTextField(
                     coordsText,
                     { coordsText = it },
-                    label = { Text("yoki Google Maps havolasi / koordinata") },
+                    label = { Text("yoki Yandex / Google Maps havolasi, koordinata") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 status?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (coordsText.isNotBlank() && coords == null) {
+                if (searching) Text("Joy xaritadan qidirilmoqda…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                resolved?.let {
                     Text(
-                        "Havoladan koordinata topilmadi. Google Maps'da joyni bosib turing va chiqqan \"41.31…, 69.27…\" raqamlarini nusxalang.",
+                        "✓ " + String.format(Locale.US, "%.5f, %.5f", it.lat, it.lng) + " · " + it.how,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (coordsText.isNotBlank() && coords == null && !searching) {
+                    Text(
+                        "Joy topilmadi. Maslahat: Yandex/Google Maps'da joyni oching → \"Ulashish\" → Kotib. Yoki joyga borganingizda \"Hozir shu yerdaman\" ni bosing.",
                         fontSize = 12.sp,
                         color = ExpenseRed,
                     )

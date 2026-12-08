@@ -92,6 +92,7 @@ class QuickAddActivity : ComponentActivity() {
     companion object {
         const val EXTRA_MODE = "mode"
         const val EXTRA_CATEGORY = "category"
+        const val EXTRA_TEXT = "text"
         const val MODE_EXPENSE = "expense"
         const val MODE_TASK = "task"
         /** Kategoriyalar ichidagi maxsus "Qarz" plitkasi */
@@ -111,11 +112,12 @@ class QuickAddActivity : ComponentActivity() {
         val prefs = Prefs(this)
         val mode = intent.getStringExtra(EXTRA_MODE) ?: prefs.quickLastMode
         val cat = intent.getStringExtra(EXTRA_CATEGORY)
-        setContent { KotibTheme { Sheet(mode, cat) { finish() } } }
+        val text = intent.getStringExtra(EXTRA_TEXT).orEmpty().take(300)
+        setContent { KotibTheme { Sheet(mode, cat, text) { finish() } } }
     }
 
     @Composable
-    private fun Sheet(startMode: String, startCategory: String?, close: () -> Unit) {
+    private fun Sheet(startMode: String, startCategory: String?, startText: String, close: () -> Unit) {
         val prefs = remember { Prefs(applicationContext) }
         var mode by remember { mutableStateOf(startMode) }
         Box(
@@ -154,7 +156,7 @@ class QuickAddActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(14.dp))
                     AnimatedContent(targetState = mode, label = "mode") { m ->
-                        if (m == MODE_TASK) TaskPane(close) else ExpensePane(startCategory, close)
+                        if (m == MODE_TASK) TaskPane(startText, close) else ExpensePane(startCategory, close)
                     }
                 }
             }
@@ -475,9 +477,9 @@ class QuickAddActivity : ComponentActivity() {
     // ======================= Vazifa =======================
 
     @Composable
-    private fun TaskPane(close: () -> Unit) {
+    private fun TaskPane(startText: String, close: () -> Unit) {
         val scope = rememberCoroutineScope()
-        var title by remember { mutableStateOf("") }
+        var title by remember { mutableStateOf(startText) }
         var day by remember { mutableStateOf(0) } // 0 bugun, 1 ertaga, -1 sanasiz
         var time by remember { mutableStateOf<String?>(null) }
         var priority by remember { mutableStateOf(0) }

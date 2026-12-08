@@ -73,6 +73,28 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".quick.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Kotib"
+            android:taskAffinity="uz.pat.kotib.share"
+            android:theme="@style/Theme.Kotib.Translucent"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Yandex / Google Maps'dan "Ulashish" → Kotib: joy eslatmasi; boshqa matn → vazifa -->
+            <intent-filter android:label="Kotib: eslatma">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="Kotib: joy eslatmasi">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".limits.BlockActivity"
             android:excludeFromRecents="true"
             android:exported="false"
