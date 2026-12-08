@@ -355,4 +355,17 @@ interface KotibDao {
 
     @Query("DELETE FROM sync_deleted WHERE notionId = :nid")
     suspend fun clearDeleted(nid: String)
+
+    // ---------- Ish yo'li sinxronlash ----------
+    @Query("SELECT * FROM work_trips WHERE notionId IS NULL OR updatedAt > :since")
+    suspend fun dirtyTrips(since: Long): List<WorkTrip>
+
+    @Query("SELECT * FROM work_trips WHERE notionId = :nid LIMIT 1")
+    suspend fun tripByNotion(nid: String): WorkTrip?
+
+    @Query("UPDATE work_trips SET notionId = :nid, imagesSynced = :images, updatedAt = :ts WHERE id = :id")
+    suspend fun setTripNotion(id: Long, nid: String, images: String, ts: Long)
+
+    @Query("UPDATE work_trips SET compensated = :c, compensatedAt = :at, updatedAt = :ts WHERE id = :id")
+    suspend fun setTripCompensatedRemote(id: Long, c: Boolean, at: Long?, ts: Long)
 }

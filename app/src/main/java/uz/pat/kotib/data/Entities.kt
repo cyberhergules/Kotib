@@ -153,6 +153,12 @@ data class WorkTrip(
     val compensatedAt: Long? = null,
     /** Harajatlar ro'yxatidagi bog'langan yozuv */
     val expenseId: Long? = null,
+    /** Notion sahifasi (kompyuter bilan sinxronlash) */
+    val notionId: String? = null,
+    /** Oxirgi o'zgarish (SQLite trigger o'zi qo'yadi) */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    /** Notion'ga yuklangan rasmlar ro'yxati (images bilan bir xil bo'lsa — qayta yuklanmaydi) */
+    @ColumnInfo(defaultValue = "''") val imagesSynced: String = "",
 )
 
 fun WorkTrip.imageList(): List<String> = images.split('\n').filter { it.isNotBlank() }

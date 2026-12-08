@@ -295,6 +295,8 @@ fun ExpenseDialog(
     var card by remember {
         mutableStateOf(initial?.card ?: if (initial?.source == "SMS") "KARTA" else "NAQD")
     }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var day by remember { mutableStateOf(initial?.let { T.toDate(it.timestamp) } ?: java.time.LocalDate.now()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -339,6 +341,23 @@ fun ExpenseDialog(
                     cards.forEach { (last4, name) -> Pill("💳 $name", card == last4) { card = last4 } }
                     if (cards.isEmpty()) Pill("💳 Karta", card != "NAQD") { card = "KARTA" }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text("Sana", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    val today = java.time.LocalDate.now()
+                    Pill("Bugun", day == today) { day = today }
+                    Pill("Kecha", day == today.minusDays(1)) { day = today.minusDays(1) }
+                    val custom = day != today && day != today.minusDays(1)
+                    Pill(if (custom) "📅 " + T.dayTitle(day) else "📅 Sana…", custom) {
+                        android.app.DatePickerDialog(ctx, { _, y, m, d -> day = java.time.LocalDate.of(y, m + 1, d) }, day.year, day.monthValue - 1, day.dayOfMonth)
+                            .apply { datePicker.maxDate = System.currentTimeMillis() }
+                            .show()
+                    }
+                }
                 if (!isIncome) {
                     Spacer(Modifier.height(12.dp))
                     Text("Kategoriya", fontWeight = FontWeight.SemiBold)
@@ -361,6 +380,11 @@ fun ExpenseDialog(
                             merchant = merchant.trim(),
                             note = note.trim(),
                             card = if (card == "KARTA") null else card,
+                            timestamp = run {
+                                val orig = initial?.timestamp ?: System.currentTimeMillis()
+                                if (T.toDate(orig) == day) orig
+                                else day.atTime(java.time.Instant.ofEpochMilli(orig).atZone(T.zone).toLocalTime()).atZone(T.zone).toInstant().toEpochMilli()
+                            },
                         ),
                     )
                 },

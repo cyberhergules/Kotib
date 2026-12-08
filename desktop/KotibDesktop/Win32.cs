@@ -36,6 +36,16 @@ namespace KotibDesktop
         private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
         [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+        [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT
+        {
+            public int Left, Top, Right, Bottom;
+            public int Width => Right - Left;
+            public override string ToString() => $"{Left},{Top} - {Right},{Bottom}";
+        }
 
         public delegate IntPtr LowLevelProc(int nCode, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelProc fn, IntPtr hMod, uint threadId);
@@ -118,6 +128,22 @@ namespace KotibDesktop
             foreach (var h in startWindows)
                 if (IsWindowVisible(h) && !Cloaked(h)) return true;
             return false;
+        }
+
+        /// <summary>Ochiq Start (yoki qidiruv) oynasining chegaralari, fizik piksellarda</summary>
+        public static RECT? StartRect()
+        {
+            if (startWindows.Count == 0 || (DateTime.Now - startScan).TotalSeconds > 4) ScanStartWindows();
+            RECT? best = null;
+            foreach (var h in startWindows)
+            {
+                if (!IsWindowVisible(h) || Cloaked(h)) continue;
+                RECT r;
+                if (DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf<RECT>()) != 0 && !GetWindowRect(h, out r)) continue;
+                if (r.Width < 100) continue;
+                if (best == null || r.Right > best.Value.Right) best = r;
+            }
+            return best;
         }
 
         public static string StartDebug()

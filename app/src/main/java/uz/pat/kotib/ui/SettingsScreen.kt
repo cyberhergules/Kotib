@@ -147,15 +147,8 @@ fun SettingsScreen() {
 
         // ---------------- Kartalar ----------------
         SectionTitle("Kartalar va bank SMS'lari")
-        var cards by remember { mutableStateOf(prefs.cards) }
+        CardsEditor(prefs)
         var senders by remember { mutableStateOf(prefs.senders) }
-        OutlinedTextField(
-            value = cards,
-            onValueChange = { cards = it; prefs.cards = it },
-            label = { Text("Kartalar: 1234=Humo, 5678=Uzcard") },
-            supportingText = { Text("Oxirgi 4 raqam = nomi. Bo'sh qoldirsangiz, barcha kartalar yoziladi.") },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
         OutlinedTextField(
             value = senders,
             onValueChange = { senders = it; prefs.senders = it },
@@ -469,4 +462,131 @@ private fun PermRow(title: String, sub: String, ok: Boolean, @Suppress("UNUSED_P
         }
     }
     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+}
+
+/** Kartalar ro'yxati: oxirgi 4 raqam + turi (Humo, Uzcard, Visa, Mastercard) + ixtiyoriy nom; Visa uchun dollar kursi */
+@Composable
+private fun CardsEditor(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cards by remember { mutableStateOf(prefs.cardMap.toList()) }
+    var digits by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("Humo") }
+    var name by remember { mutableStateOf("") }
+    val types = listOf("Humo", "Uzcard", "Visa", "Mastercard")
+
+    fun save(list: List<Pair<String, String>>) {
+        cards = list
+        prefs.cards = list.joinToString(", ") { (d, n) -> "$d=$n" }
+        uz.pat.kotib.sync.NotionSync.schedule(ctx)
+    }
+
+    if (cards.isEmpty()) {
+        Text(
+            "Karta qo'shilmagan — barcha kartalardan kelgan SMS'lar yoziladi.",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    cards.forEach { (d, n) ->
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("💳", fontSize = 20.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(n, fontWeight = FontWeight.SemiBold)
+                Text("•••• $d", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = { save(cards.filter { it.first != d }) }) { Text("✕", color = ExpenseRed) }
+        }
+    }
+    Text("Karta qo'shish", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        types.forEach { t -> Pill(t, type == t) { type = t } }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = digits,
+            onValueChange = { v -> digits = v.filter { it.isDigit() }.takeLast(4) },
+            label = { Text("Oxirgi 4 raqam") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it.replace(",", " ").replace("=", " ").take(24) },
+            label = { Text("Nomi (ixtiyoriy)") },
+            singleLine = true,
+            modifier = Modifier.weight(1.3f),
+        )
+    }
+    Button(
+        enabled = digits.length == 4,
+        onClick = {
+            val n = name.trim().ifBlank { type }.let { if (name.isNotBlank() && !it.contains(type, true)) "$type $it" else it }
+            save(cards.filter { it.first != digits } + (digits to n))
+            digits = ""
+            name = ""
+        },
+        modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+    ) { Text("+ Qo'shish") }
+    Text(
+        "Ro'yxatdagi kartalardan kelgan SMS va bank bildirishnomalari yoziladi, boshqalari o'tkazib yuboriladi.",
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    // ---- Visa / Mastercard: valyuta kursi ----
+    val hasForeign = cards.any { (_, n) -> n.contains("visa", true) || n.contains("master", true) } || type == "Visa" || type == "Mastercard"
+    if (hasForeign) {
+        var rate by remember { mutableStateOf(prefs.fxManual("USD").takeIf { it > 0 } ?: prefs.fxCached("USD")) }
+        var manual by remember { mutableStateOf(if (prefs.fxManual("USD") > 0) prefs.fxManual("USD").toLong().toString() else "") }
+        var status by remember { mutableStateOf("") }
+        Text("Visa / Mastercard: dollar kursi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
+        Text(
+            "Dollar (yevro, rubl) da kelgan to'lov so'mga o'girib yoziladi, izohda asl summa qoladi. " +
+                "Kurs har kuni Markaziy bankdan (cbu.uz) olinadi; o'z bankingiz kursini qo'lda ham kiritishingiz mumkin.",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = manual,
+                onValueChange = { v ->
+                    manual = v.filter { it.isDigit() }.take(6)
+                    prefs.setFxManual("USD", manual.toDoubleOrNull()?.takeIf { it > 0 })
+                },
+                label = { Text("1 $ = … so'm (qo'lda)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = {
+                status = "olinmoqda…"
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { uz.pat.kotib.util.Fx.fetch("USD") }
+                    if (r != null) {
+                        prefs.setFxCached("USD", r, java.time.LocalDate.now().toString())
+                        rate = r
+                        status = "✓ Markaziy bank"
+                    } else {
+                        status = "Internet yo'q"
+                    }
+                }
+            }) { Text("Markaziy bank") }
+        }
+        Text(
+            (if (manual.isNotBlank()) "Qo'lda: 1 $ = $manual so'm" else if (rate > 0) "Markaziy bank: 1 $ = ${String.format(java.util.Locale.US, "%,.2f", rate).replace(',', ' ')} so'm" else "Kurs hali olinmagan") +
+                (if (status.isNotBlank()) " · $status" else ""),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

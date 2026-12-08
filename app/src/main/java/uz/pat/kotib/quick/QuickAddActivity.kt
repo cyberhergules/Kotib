@@ -200,6 +200,7 @@ class QuickAddActivity : ComponentActivity() {
         var amount by remember { mutableStateOf("") }
         var pay by remember { mutableStateOf(prefs.defaultPay) }
         var note by remember { mutableStateOf("") }
+        var day by remember { mutableStateOf(LocalDate.now()) }
         val cards = remember { prefs.cardMap }
 
         val cat = category
@@ -263,6 +264,8 @@ class QuickAddActivity : ComponentActivity() {
                 cards.forEach { (last4, name) -> Chip("💳 $name", pay == last4) { pay = last4 } }
                 if (cards.isEmpty()) Chip("💳 Karta", pay != "NAQD") { pay = "KARTA" }
             }
+            Spacer(Modifier.height(6.dp))
+            DayChips(day) { day = it }
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
@@ -288,6 +291,7 @@ class QuickAddActivity : ComponentActivity() {
                                     merchant = note.trim(),
                                     card = if (pay == "KARTA") null else pay,
                                     source = "MANUAL",
+                                    timestamp = dayTimestamp(day),
                                 ),
                             )
                         }
@@ -384,6 +388,26 @@ class QuickAddActivity : ComponentActivity() {
             ) { Text("Saqlash", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
+
+    /** Bugun / Kecha / 📅 boshqa sana */
+    @Composable
+    private fun DayChips(day: LocalDate, onPick: (LocalDate) -> Unit) {
+        val today = LocalDate.now()
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("Bugun", day == today) { onPick(today) }
+            Chip("Kecha", day == today.minusDays(1)) { onPick(today.minusDays(1)) }
+            val custom = day != today && day != today.minusDays(1)
+            Chip(if (custom) "📅 " + T.dayTitle(day) else "📅 Sana…", custom) {
+                android.app.DatePickerDialog(this@QuickAddActivity, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, day.year, day.monthValue - 1, day.dayOfMonth)
+                    .apply { datePicker.maxDate = System.currentTimeMillis() }
+                    .show()
+            }
+        }
+    }
+
+    private fun dayTimestamp(day: LocalDate): Long =
+        if (day == LocalDate.now()) System.currentTimeMillis()
+        else day.atTime(java.time.LocalTime.now()).atZone(T.zone).toInstant().toEpochMilli()
 
     @Composable
     private fun CategoryTiles(categories: List<Category>, onPick: (Category) -> Unit) {

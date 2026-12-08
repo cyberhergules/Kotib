@@ -157,76 +157,62 @@ namespace KotibDesktop
 
     // ===================== Formalar (yozayotgan matn qayta chizilganda yo'qolmasligi uchun — alohida obyekt) =====================
 
-    /// <summary>Tez vazifa qo'shish: matn + Bugun/Ertaga/↻ Har kuni/Sanasiz + muhimlik</summary>
+    /// <summary>
+    /// Vazifa qo'shish (telefondagidek): yozib Enter — tez qo'shiladi ("ertaga 15:00 hisobot !");
+    /// "+" — to'liq oyna (muddat, ↻ har kuni, vaqt, takror, muhimlik, teg).
+    /// </summary>
     public class TaskForm
     {
         private readonly Store store;
-        private readonly bool compact;
+        private readonly Func<Window> owner;
         public readonly StackPanel Root = new StackPanel();
         private readonly TextBox box;
-        private readonly WrapPanel chips = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        private int day; // 0 bugun, 1 ertaga, 2 har kuni, -1 sanasiz
-        private int prio;
         public DateTime? FixedDate;
 
-        public TaskForm(Store store, bool compact)
+        public TaskForm(Store store, bool compact, Func<Window> owner = null)
         {
             this.store = store;
-            this.compact = compact;
-            box = Ui.Input(compact ? "Vazifa… (ertaga 15:00 !)" : "Nima qilish kerak? — masalan: ertaga 10:00 hisobot ! #ish");
-            box.KeyDown += (s, e) => { if (e.Key == Key.Enter) Save(); };
+            this.owner = owner;
+            box = Ui.Input(compact ? "Vazifa qo'shish…" : "Vazifa qo'shish… (Enter — tez, + — batafsil)");
+            box.KeyDown += (s, e) => { if (e.Key == Key.Enter) QuickSave(); };
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.Children.Add(box);
-            var add = Ui.Btn("+", Save, primary: true, size: 16, pad: new Thickness(14, 4, 14, 4));
+            var add = Ui.Btn("+", OpenDialog, primary: true, size: 18, pad: new Thickness(15, 2, 15, 4));
             add.Margin = new Thickness(8, 0, 0, 0);
+            add.ToolTip = "Batafsil: muddat, ↻ har kuni, vaqt, muhimlik, teg";
             Grid.SetColumn(add, 1);
             g.Children.Add(add);
             Root.Children.Add(g);
-            Root.Children.Add(chips);
-            RenderChips();
-        }
-
-        private void RenderChips()
-        {
-            chips.Children.Clear();
-            if (FixedDate == null)
-            {
-                chips.Children.Add(Ui.Chip("Bugun", day == 0, () => { day = 0; RenderChips(); }));
-                chips.Children.Add(Ui.Chip("Ertaga", day == 1, () => { day = 1; RenderChips(); }));
-                chips.Children.Add(Ui.Chip("↻ Har kuni", day == 2, () => { day = 2; RenderChips(); }));
-                chips.Children.Add(Ui.Chip("Sanasiz", day == -1, () => { day = -1; RenderChips(); }));
-            }
-            if (!compact || FixedDate != null)
-            {
-                chips.Children.Add(Ui.Chip("Oddiy", prio == 0, () => { prio = 0; RenderChips(); }));
-                chips.Children.Add(Ui.Chip("🟠 O'rta", prio == 1, () => { prio = 1; RenderChips(); }));
-                chips.Children.Add(Ui.Chip("🔴 Muhim", prio == 2, () => { prio = 2; RenderChips(); }));
-            }
         }
 
         public void Focus() => box.Focus();
 
-        private void Save()
+        private ParsedTask Parse()
         {
             string raw = box.Text.Trim();
-            if (raw.Length == 0) return;
-            var p = QuickParse.Parse(raw);
-            if (string.IsNullOrWhiteSpace(p.Title)) return;
-            if (FixedDate != null)
-            {
-                if (p.Date == null) p.Date = FixedDate;
-            }
-            else if (p.Date == null && string.IsNullOrEmpty(p.Repeat))
-            {
-                p.Date = day switch { 0 => DateTime.Today, 1 => DateTime.Today.AddDays(1), 2 => DateTime.Today, _ => (DateTime?)null };
-                if (day == 2) p.Repeat = "DAILY";
-            }
+            var p = raw.Length > 0 ? QuickParse.Parse(raw) : new ParsedTask();
+            if (raw.Length > 0 && string.IsNullOrWhiteSpace(p.Title)) p.Title = raw;
+            if (p.Date == null && string.IsNullOrEmpty(p.Repeat)) p.Date = FixedDate ?? DateTime.Today;
+            return p;
+        }
+
+        /// <summary>Enter: matnning o'zidan (sana bo'lmasa — bugun)</summary>
+        private void QuickSave()
+        {
+            if (box.Text.Trim().Length == 0) { OpenDialog(); return; }
+            var p = Parse();
             if (p.Repeat == "DAILY" || p.Repeat == "WORKDAYS") p.Date ??= DateTime.Today;
-            p.Priority = Math.Max(p.Priority, prio);
             box.Text = "";
             _ = store.AddTask(p);
+        }
+
+        private void OpenDialog()
+        {
+            var p = Parse();
+            box.Text = "";
+            TaskDialog.New(store, owner?.Invoke(), p, FixedDate);
         }
     }
 
@@ -241,6 +227,8 @@ namespace KotibDesktop
         private readonly TextBox amount;
         private readonly TextBox note;
         private readonly TextBox date;
+        private readonly WrapPanel days = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+        private DateTime day = DateTime.Today;
         private string category;
         private string pay;
         private bool income;
@@ -256,7 +244,13 @@ namespace KotibDesktop
             amount.PreviewTextInput += (s, e) => e.Handled = !e.Text.All(char.IsDigit);
             note = Ui.Input("Qayerga / izoh (ixtiyoriy)");
             note.KeyDown += (s, e) => { if (e.Key == Key.Enter) Save(); };
-            date = Ui.Input("Sana: bugun (yoki 08.12)", 12, 170);
+            date = Ui.Input("yoki sana: 07.12", 12, 120);
+            date.Margin = new Thickness(0, 0, 6, 6);
+            date.TextChanged += (s, e) =>
+            {
+                var d = Ui.ParseDate(date.Text);
+                if (d != null) { day = d.Value.Date; RenderDays(); }
+            };
 
             Root.Children.Add(cats);
             var g = new Grid { Margin = new Thickness(0, 6, 0, 0) };
@@ -275,13 +269,9 @@ namespace KotibDesktop
             Grid.SetColumn(save, compact ? 1 : 2);
             g.Children.Add(save);
             Root.Children.Add(g);
-            if (!compact)
-            {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-                row.Children.Add(date);
-                Root.Children.Add(row);
-            }
             Root.Children.Add(pays);
+            Root.Children.Add(days);
+            RenderDays();
             Refresh();
         }
 
@@ -313,13 +303,23 @@ namespace KotibDesktop
             if (store.Cards().Count == 0) pays.Children.Add(Ui.Chip("💳 Karta", pay != "NAQD", () => { pay = "KARTA"; Refresh(); }, 11.5));
         }
 
+        private void RenderDays()
+        {
+            days.Children.Clear();
+            var today = DateTime.Today;
+            days.Children.Add(Ui.Chip("Bugun", day == today, () => { day = today; date.Text = ""; RenderDays(); }, 11.5));
+            days.Children.Add(Ui.Chip("Kecha", day == today.AddDays(-1), () => { day = today.AddDays(-1); date.Text = ""; RenderDays(); }, 11.5));
+            if (date.Parent is Panel old) old.Children.Remove(date);
+            days.Children.Add(date);
+            if (day != today && day != today.AddDays(-1))
+                days.Children.Add(Ui.T("📅 " + Store.DayTitle(day), 11.5, Ui.Accent));
+        }
+
         private void Save()
         {
             var digits = new string(amount.Text.Where(char.IsDigit).ToArray());
             if (!long.TryParse(digits, out long v) || v <= 0) { amount.Focus(); return; }
-            var when = DateTime.Now;
-            var d = Ui.ParseDate(date.Text);
-            if (d != null && d.Value.Date != DateTime.Today) when = d.Value.Date.AddHours(12);
+            var when = day == DateTime.Today ? DateTime.Now : day.Date + DateTime.Now.TimeOfDay;
             var e = new ExpenseItem
             {
                 Amount = v,
@@ -333,6 +333,8 @@ namespace KotibDesktop
             amount.Text = "";
             note.Text = "";
             date.Text = "";
+            day = DateTime.Today;
+            RenderDays();
             _ = store.AddExpense(e);
         }
 

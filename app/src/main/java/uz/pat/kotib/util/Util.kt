@@ -114,6 +114,14 @@ class Prefs(context: Context) {
     val notionWorkDb: String get() = sp.getString("notionWorkDb", "4305a08ce5798111868bc196d7487f19") ?: ""
     val notionHabitsDb: String get() = sp.getString("notionHabitsDb", "4305a08ce57981b2bd33d17bab954322") ?: ""
     val notionChecksDb: String get() = sp.getString("notionChecksDb", "4305a08ce57981999401f3cf62218639") ?: ""
+    val notionTripsDb: String get() = sp.getString("notionTripsDb", "4305a08ce5798108b44cf85dfff3379b") ?: ""
+
+    // ---------- Valyuta kursi (Visa / Mastercard to'lovlari uchun) ----------
+    fun fxManual(ccy: String): Double = sp.getString("fx_manual_$ccy", "")?.toDoubleOrNull() ?: 0.0
+    fun setFxManual(ccy: String, v: Double?) = sp.edit().putString("fx_manual_$ccy", v?.toString() ?: "").apply()
+    fun fxCached(ccy: String): Double = sp.getString("fx_rate_$ccy", "")?.toDoubleOrNull() ?: 0.0
+    fun fxDate(ccy: String): String = sp.getString("fx_date_$ccy", "") ?: ""
+    fun setFxCached(ccy: String, v: Double, date: String) = sp.edit().putString("fx_rate_$ccy", v.toString()).putString("fx_date_$ccy", date).apply()
 
     var notionLastSync: Long
         get() = sp.getLong("notionLastSync", 0L)

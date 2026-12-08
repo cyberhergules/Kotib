@@ -15,6 +15,7 @@ namespace KotibDesktop
         public string WorkDb { get; set; } = "4305a08ce5798111868bc196d7487f19";
         public string HabitsDb { get; set; } = "4305a08ce57981b2bd33d17bab954322";
         public string ChecksDb { get; set; } = "4305a08ce57981999401f3cf62218639";
+        public string TripsDb { get; set; } = "4305a08ce5798108b44cf85dfff3379b";
         public bool OpenMainOnStart { get; set; } = false;
         public bool ShowWithStart { get; set; } = true;
         public bool AutoStart { get; set; } = true;

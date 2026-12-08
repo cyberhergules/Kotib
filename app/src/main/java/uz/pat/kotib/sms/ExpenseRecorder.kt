@@ -32,8 +32,19 @@ object ExpenseRecorder {
     ): Boolean {
         val prefs = Prefs(ctx)
         if (fromSms && !prefs.senderAllowed(sender)) return false
-        val p = SmsParser.parse(body) ?: return false
-        if (!prefs.cardAllowed(p.card)) return false
+        val parsed = SmsParser.parse(body) ?: return false
+        if (!prefs.cardAllowed(parsed.card)) return false
+        // Chet el valyutasi (Visa / Mastercard) — so'mga o'giramiz
+        var fxNote = ""
+        val p = if (parsed.foreign != null && parsed.currency != "UZS") {
+            val rate = uz.pat.kotib.util.Fx.rate(ctx, parsed.currency)
+            if (rate <= 0) return false
+            fxNote = uz.pat.kotib.util.Fx.symbol(parsed.currency) + String.format(java.util.Locale.US, "%.2f", parsed.foreign) +
+                " · kurs " + String.format(java.util.Locale.US, "%,.0f", rate).replace(',', ' ')
+            parsed.copy(amount = Math.round(parsed.foreign * rate))
+        } else {
+            parsed
+        }
 
         val dao = AppDb.get(ctx).dao()
         val source = if (fromSms) "SMS" else "APP"
@@ -61,6 +72,7 @@ object ExpenseRecorder {
                 rawText = body,
                 timestamp = timestamp,
                 smsKey = key,
+                note = fxNote,
             ),
         )
         if (id <= 0) return false // bu SMS allaqachon yozilgan

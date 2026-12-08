@@ -30,7 +30,7 @@ val DEFAULT_CATEGORIES = listOf(
         PlaceReminder::class, WorkDay::class, Alarm::class, Debt::class, WorkTrip::class,
         Task::class, DayMark::class, Habit::class, HabitCheck::class, SyncDeleted::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -50,6 +50,7 @@ abstract class AppDb : RoomDatabase() {
                 "work_days" to "date = NEW.date",
                 "habits" to "id = NEW.id",
                 "habit_checks" to "habitId = NEW.habitId AND date = NEW.date",
+                "work_trips" to "id = NEW.id",
             )
             for ((t, pk) in tables) {
                 db.execSQL(
@@ -169,10 +170,20 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** v8 -> v9: ish yo'li (taksi) skrinshotlari ham kompyuterga */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `work_trips` ADD COLUMN `notionId` TEXT")
+                db.execSQL("ALTER TABLE `work_trips` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `work_trips` ADD COLUMN `imagesSynced` TEXT NOT NULL DEFAULT ''")
+                createSyncTriggers(db)
+            }
+        }
+
         fun get(context: Context): AppDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "kotib.db")
                 .addCallback(seed)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
                 .also { instance = it }
         }

@@ -10,6 +10,8 @@ import uz.pat.kotib.data.Habit
 import uz.pat.kotib.data.HabitCheck
 import uz.pat.kotib.data.KotibDao
 import uz.pat.kotib.data.WorkDay
+import uz.pat.kotib.data.WorkTrip
+import uz.pat.kotib.data.imageList
 import uz.pat.kotib.tasks.HabitReminders
 import uz.pat.kotib.trips.WorkReport
 import uz.pat.kotib.util.Prefs
@@ -61,6 +63,7 @@ internal object DataSync {
         pushExpenses(c, prefs.notionExpensesDb.clean())
         pushDebts(c, prefs.notionDebtsDb.clean())
         pushWork(c, prefs.notionWorkDb.clean())
+        pushTrips(c, prefs.notionTripsDb.clean())
 
         // 3) Olish
         val since = if (lastSync <= 0) null else lastSync - 3 * 60_000
@@ -69,6 +72,7 @@ internal object DataSync {
         pullExpenses(c, prefs.notionExpensesDb.clean(), since)
         pullDebts(c, prefs.notionDebtsDb.clean(), since)
         pullWork(c, prefs.notionWorkDb.clean(), since)
+        pullTrips(c, prefs.notionTripsDb.clean(), since)
         return c.pushed to c.pulled
     }
 
@@ -396,6 +400,100 @@ internal object DataSync {
                 }
                 existing.notionId == null -> c.dao.setCheckNotion(habit.id, d, nid, c.stamp())
                 existing.notionId != nid -> archive(c, nid) // takroriy belgi
+            }
+        }
+    }
+
+    // ---------------- Ish yo'li (taksi) va skrinshotlar ----------------
+
+    /** Rasmni kichraytirib (eng uzun tomoni 1600px, JPEG 80%) baytlarga aylantiradi */
+    private fun compress(path: String): ByteArray? = try {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, o)
+        var sample = 1
+        while (o.outWidth / sample > 1600 * 2 || o.outHeight / sample > 1600 * 2) sample *= 2
+        var bmp = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        if (bmp != null) {
+            val longest = maxOf(bmp.width, bmp.height)
+            if (longest > 1600) {
+                val k = 1600.0 / longest
+                bmp = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt(), (bmp.height * k).toInt(), true)
+            }
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+            out.toByteArray()
+        } else {
+            null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Notion File Upload: yaratish → yuborish (multipart) → id */
+    private fun upload(c: Ctx, name: String, bytes: ByteArray): String {
+        val created = NotionSync.call(
+            c.token, "POST", "/file_uploads",
+            JSONObject().put("filename", name).put("content_type", "image/jpeg"),
+        )
+        val id = created.getString("id")
+        val boundary = "kotib" + System.currentTimeMillis()
+        val conn = java.net.URL("https://api.notion.com/v1/file_uploads/$id/send").openConnection() as java.net.HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 60_000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer ${c.token}")
+        conn.setRequestProperty("Notion-Version", "2022-06-28")
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        conn.outputStream.use { os ->
+            os.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: image/jpeg\r\n\r\n".toByteArray())
+            os.write(bytes)
+            os.write("\r\n--$boundary--\r\n".toByteArray())
+        }
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        conn.disconnect()
+        if (code !in 200..299) throw IOException("Notion rasm $code: " + (try { JSONObject(text).optString("message", text) } catch (_: Exception) { text }))
+        return id
+    }
+
+    private fun tripProps(t: WorkTrip) = prop()
+        .put("Nomi", title("Taksi" + (if (t.route.isNotBlank()) " — " + t.route else "")))
+        .put("Sana", date(isoTime(t.timestamp)))
+        .put("Summa", num(t.amount))
+        .put("Marshrut", rich(t.route))
+        .put("Izoh", rich(t.note))
+        .put("Kompensatsiya", check(t.compensated))
+        .put("O'chirilgan", check(false))
+
+    private suspend fun pushTrips(c: Ctx, db: String) {
+        for (t in c.dao.dirtyTrips(c.lastSync)) {
+            val props = tripProps(t)
+            if (t.images != t.imagesSynced || t.notionId == null) {
+                val files = org.json.JSONArray()
+                t.imageList().forEachIndexed { i, path ->
+                    val bytes = compress(path) ?: return@forEachIndexed
+                    val name = "taksi_" + java.text.SimpleDateFormat("yyyy-MM-dd_HHmm", java.util.Locale.US).format(java.util.Date(t.timestamp)) + "_" + (i + 1) + ".jpg"
+                    val uid = upload(c, name, bytes)
+                    files.put(JSONObject().put("type", "file_upload").put("name", name).put("file_upload", JSONObject().put("id", uid)))
+                }
+                props.put("Rasmlar", JSONObject().put("files", files))
+            }
+            val nid = upsertPage(c, db, t.notionId, props)
+            c.dao.setTripNotion(t.id, nid, t.images, c.stamp())
+            c.pushed++
+        }
+    }
+
+    /** Kompyuterdan faqat "kompensatsiya olindi" belgisi keladi */
+    private suspend fun pullTrips(c: Ctx, db: String, since: Long?) {
+        for (pg in query(c, db, since)) {
+            val local = c.dao.tripByNotion(pg.nid()) ?: continue
+            if (local.updatedAt > c.lastSync && pg.edited() <= local.updatedAt) continue
+            val comp = pg.bool("Kompensatsiya")
+            if (comp != local.compensated) {
+                c.dao.setTripCompensatedRemote(local.id, comp, if (comp) System.currentTimeMillis() else null, c.stamp())
+                c.pulled++
             }
         }
     }

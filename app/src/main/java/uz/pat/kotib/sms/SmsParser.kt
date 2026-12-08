@@ -14,12 +14,21 @@ object SmsParser {
         val isIncome: Boolean,
         val merchant: String,
         val card: String?,
+        /** "UZS" yoki chet el valyutasi (Visa / Mastercard): "USD", "EUR", "RUB" */
+        val currency: String = "UZS",
+        /** Chet el valyutasidagi asl summa (masalan 12.50) */
+        val foreign: Double? = null,
     )
 
     private val IC = RegexOption.IGNORE_CASE
 
     private const val CUR = """(?:UZS|uzs|Uzs|so['‘’`ʻ]?m|SO['‘’`ʻ]?M|сум|СУМ|Сум|sum|SUM|Sum)"""
     private const val NUM = """(\d{1,3}(?:[ \u00A0.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?"""
+
+    private const val FX = """(USD|usd|\$|EUR|eur|€|RUB|rub|руб|долл)"""
+    private const val FNUM = """(\d{1,3}(?:[ \u00A0,]\d{3})*|\d+)(?:[.,](\d{1,2}))?"""
+    private val fxAfter = Regex("$FNUM\\s*$FX")
+    private val fxBefore = Regex("$FX\\s*:?\\s*$FNUM")
 
     private val amountAfter = Regex("$NUM\\s*$CUR")
     private val amountBefore = Regex("$CUR\\s*:?\\s*$NUM")
@@ -67,8 +76,16 @@ object SmsParser {
         if (otpWords.containsMatchIn(body)) return null
         if (rejectWords.containsMatchIn(body)) return null
 
-        val amount = findAmount(body) ?: return null
-        if (amount <= 0) return null
+        var currency = "UZS"
+        var foreign: Double? = null
+        val amount = findAmount(body) ?: run {
+            // Visa / Mastercard: summa dollar (yevro, rubl) da
+            val fx = findForeign(body) ?: return null
+            currency = fx.first
+            foreign = fx.second
+            0L
+        }
+        if (amount <= 0 && foreign == null) return null
 
         val inc = incomeWords.find(body)?.range?.first
         val exp = expenseWords.find(body)?.range?.first
@@ -82,7 +99,27 @@ object SmsParser {
         val card = cardMasked.find(body)?.groupValues?.get(1)
             ?: cardWord.find(body)?.groupValues?.get(1)
 
-        return Parsed(amount, isIncome, merchant(text), card)
+        return Parsed(amount, isIncome, merchant(text), card, currency, foreign)
+    }
+
+    /** "USD 12.50", "12.50 USD", "$12.50" → ("USD", 12.5) */
+    private fun findForeign(body: String): Pair<String, Double>? {
+        data class Cand(val pos: Int, val ccy: String, val value: Double)
+
+        fun ccy(s: String) = when (s.lowercase()) {
+            "usd", "$", "долл" -> "USD"
+            "eur", "€" -> "EUR"
+            else -> "RUB"
+        }
+        fun num(int: String, frac: String): Double? =
+            (int.replace(Regex("[ \u00A0,]"), "") + (if (frac.isNotEmpty()) ".$frac" else "")).toDoubleOrNull()
+
+        val list = mutableListOf<Cand>()
+        fxAfter.findAll(body).forEach { m -> num(m.groupValues[1], m.groupValues[2])?.let { list.add(Cand(m.range.first, ccy(m.groupValues[3]), it)) } }
+        fxBefore.findAll(body).forEach { m -> num(m.groupValues[2], m.groupValues[3])?.let { list.add(Cand(m.range.first, ccy(m.groupValues[1]), it)) } }
+        return list.sortedBy { it.pos }.firstOrNull { c ->
+            c.value > 0 && !balanceWords.containsMatchIn(body.substring(max(0, c.pos - 20), c.pos))
+        }?.let { it.ccy to it.value }
     }
 
     private fun findAmount(body: String): Long? {

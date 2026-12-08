@@ -30,6 +30,7 @@ namespace KotibDesktop
         public List<ExpenseItem> Expenses = new List<ExpenseItem>();
         public List<DebtItem> Debts = new List<DebtItem>();
         public List<WorkItem> Work = new List<WorkItem>();
+        public List<TripItem> Trips = new List<TripItem>();
         public Dictionary<string, string> Status = new Dictionary<string, string>();
 
         /// <summary>Harajat va qo'shimcha ish shu oy uchun yuklanadi</summary>
@@ -87,7 +88,9 @@ namespace KotibDesktop
                 var tDebts = c.GetDebts(s.DebtsDb);
                 var tExp = c.GetExpenses(s.ExpensesDb, Month, Month.AddMonths(1));
                 var tWork = c.GetWork(s.WorkDb, Month, Month.AddMonths(1));
-                await Task.WhenAll(tTasks, tStatus, tHabits, tChecks, tDebts, tExp, tWork);
+                var tTrips = c.GetTrips(s.TripsDb, Month, Month.AddMonths(1));
+                await Task.WhenAll(tTasks, tStatus, tHabits, tChecks, tDebts, tExp, tWork, tTrips);
+                Trips = tTrips.Result;
                 Tasks = tTasks.Result;
                 Status = tStatus.Result;
                 Habits = tHabits.Result;
@@ -119,7 +122,9 @@ namespace KotibDesktop
                 var c = Client;
                 var tExp = c.GetExpenses(Settings.ExpensesDb, Month, Month.AddMonths(1));
                 var tWork = c.GetWork(Settings.WorkDb, Month, Month.AddMonths(1));
-                await Task.WhenAll(tExp, tWork);
+                var tTrips = c.GetTrips(Settings.TripsDb, Month, Month.AddMonths(1));
+                await Task.WhenAll(tExp, tWork, tTrips);
+                Trips = tTrips.Result;
                 Expenses = tExp.Result;
                 Work = tWork.Result;
                 Error = null;
@@ -405,6 +410,48 @@ namespace KotibDesktop
             if (w.Date >= Month && w.Date < Month.AddMonths(1)) Work.Add(w);
             Work = Work.OrderBy(x => x.Date).ToList();
         });
+
+        public Task ToggleCompensated(TripItem t)
+        {
+            t.Compensated = !t.Compensated;
+            Notify();
+            return Run(async c =>
+            {
+                try { await c.SetCompensated(t.Id, t.Compensated); }
+                catch { t.Compensated = !t.Compensated; throw; }
+            });
+        }
+
+        /// <summary>Skrinshotlarni papkaga yuklab oladi: Rasmlar\Kotib\Ish yo'li\2026-12</summary>
+        public async Task<string> SaveTripImages(IEnumerable<TripItem> trips)
+        {
+            string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Kotib", "Ish yo'li", Month.ToString("yyyy-MM", Inv));
+            System.IO.Directory.CreateDirectory(dir);
+            int n = 0;
+            try
+            {
+                foreach (var t in trips)
+                {
+                    int i = 0;
+                    foreach (var (name, url) in t.Images)
+                    {
+                        i++;
+                        string file = System.IO.Path.Combine(dir, t.When.ToString("yyyy-MM-dd_HHmm", Inv) + "_" + t.Amount + "_" + i + ".jpg");
+                        if (System.IO.File.Exists(file)) { n++; continue; }
+                        var bytes = await NotionClient.Download(url);
+                        await System.IO.File.WriteAllBytesAsync(file, bytes);
+                        n++;
+                    }
+                }
+                Error = null;
+            }
+            catch (Exception ex)
+            {
+                Error = "Rasmlarni yuklab bo'lmadi: " + ex.Message;
+            }
+            Notify();
+            return n > 0 ? dir : null;
+        }
 
         public Task DeleteWork(WorkItem w) => Run(async c =>
         {

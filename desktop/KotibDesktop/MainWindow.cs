@@ -24,7 +24,7 @@ namespace KotibDesktop
         private static readonly (string Id, string Icon, string Label)[] Items =
         {
             ("home", "🏠", "Bosh"), ("tasks", "✓", "Vazifalar"), ("cal", "📅", "Kalendar"),
-            ("money", "💸", "Harajatlar"), ("debts", "🤝", "Qarzlar"), ("work", "⏱", "Qo'shimcha ish"),
+            ("money", "💸", "Harajatlar"), ("debts", "🤝", "Qarzlar"), ("work", "⏱", "Qo'shimcha ish"), ("trips", "🚕", "Ish yo'li"),
         };
 
         public MainWindow(Store store)
@@ -108,6 +108,7 @@ namespace KotibDesktop
                     "money" => new MoneyPage(store),
                     "debts" => new DebtsPage(store),
                     "work" => new WorkPage(store),
+                    "trips" => new TripsPage(store),
                     _ => new HomePage(store, this, Go),
                 };
                 pages[id] = p;
@@ -241,7 +242,7 @@ namespace KotibDesktop
             this.store = store;
             this.win = win;
             this.go = go;
-            taskForm = new TaskForm(store, false);
+            taskForm = new TaskForm(store, false, () => win);
             expForm = new ExpenseForm(store, true);
             root.Children.Add(head);
             root.Children.Add(stats);
@@ -343,7 +344,7 @@ namespace KotibDesktop
             this.store = store;
             this.win = win;
             root.Children.Add(PageUi.Header("Vazifalar", "Telefondagi bilan bir xil — Notion orqali"));
-            form = new TaskForm(store, false);
+            form = new TaskForm(store, false, () => win);
             root.Children.Add(Ui.CardBox(form.Root));
 
             var left = new StackPanel();
@@ -456,7 +457,7 @@ namespace KotibDesktop
         {
             this.store = store;
             this.win = win;
-            dayForm = new TaskForm(store, true) { FixedDate = DateTime.Today };
+            dayForm = new TaskForm(store, true, () => win) { FixedDate = DateTime.Today };
             root.Children.Add(top);
             var left = Ui.CardBox(gridBox, new Thickness(18));
             var dayCard = new StackPanel();
@@ -887,6 +888,142 @@ namespace KotibDesktop
             {
                 report.Text += "\n\n✓ Nusxalandi — Telegram yoki pochtaga qo'ying";
                 copied = false;
+            }
+        }
+    }
+
+    // ===================== Ish yo'li (taksi) =====================
+
+    internal class TripsPage : IPage
+    {
+        private static readonly Dictionary<string, System.Windows.Media.Imaging.BitmapImage> Thumbs = new Dictionary<string, System.Windows.Media.Imaging.BitmapImage>();
+        private readonly Store store;
+        private readonly StackPanel root = new StackPanel();
+        private readonly StackPanel top = new StackPanel();
+        private readonly WrapPanel stats = new WrapPanel();
+        private readonly WrapPanel actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        private readonly StackPanel list = new StackPanel();
+        private bool onlyPending;
+        private string saving;
+        public UIElement Root => root;
+
+        public TripsPage(Store store)
+        {
+            this.store = store;
+            root.Children.Add(top);
+            root.Children.Add(stats);
+            root.Children.Add(actions);
+            root.Children.Add(list);
+        }
+
+        private static System.Windows.Media.Imaging.BitmapImage Thumb(string key, string url)
+        {
+            if (Thumbs.TryGetValue(key, out var b)) return b;
+            try
+            {
+                b = new System.Windows.Media.Imaging.BitmapImage();
+                b.BeginInit();
+                b.UriSource = new Uri(url);
+                b.DecodePixelWidth = 200;
+                b.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                b.EndInit();
+                Thumbs[key] = b;
+                return b;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public void Refresh()
+        {
+            top.Children.Clear();
+            top.Children.Add(PageUi.Header("Ish yo'li (taksi)", "Telefonda qo'shilgan yo'llar va skrinshotlar — kompensatsiya uchun", PageUi.MonthNav(store)));
+
+            var trips = store.Trips;
+            long total = trips.Sum(t => t.Amount);
+            var pending = trips.Where(t => !t.Compensated).ToList();
+            stats.Children.Clear();
+            stats.Children.Add(Ui.Stat("Jami · " + trips.Count + " ta", Store.Som(total)));
+            stats.Children.Add(Ui.Stat("Kompensatsiya kutilmoqda · " + pending.Count, Store.Som(pending.Sum(t => t.Amount)), Ui.Orange));
+            stats.Children.Add(Ui.Stat("Olingan", Store.Som(trips.Where(t => t.Compensated).Sum(t => t.Amount)), Ui.Green));
+
+            actions.Children.Clear();
+            actions.Children.Add(Ui.Chip("Hammasi", !onlyPending, () => { onlyPending = false; Refresh(); }));
+            actions.Children.Add(Ui.Chip("Kutilayotganlar", onlyPending, () => { onlyPending = true; Refresh(); }));
+            var save = Ui.Btn(saving ?? "📁 Skrinshotlarni papkaga saqlash", async () =>
+            {
+                saving = "Yuklanmoqda…";
+                Refresh();
+                var dir = await store.SaveTripImages(onlyPending ? pending : trips);
+                saving = null;
+                Refresh();
+                if (dir != null) Views.OpenUrl(dir);
+            }, size: 12, pad: new Thickness(12, 5, 12, 5));
+            save.Margin = new Thickness(8, 0, 0, 6);
+            actions.Children.Add(save);
+
+            list.Children.Clear();
+            var shown = onlyPending ? pending : trips;
+            if (shown.Count == 0) list.Children.Add(Ui.T(store.Loading ? "Yuklanmoqda…" : "Bu oyda yozuv yo'q. Yo'llar telefonda (Pul → Ish yo'li) qo'shiladi.", 13, Ui.Muted));
+            foreach (var t in shown)
+            {
+                var tt = t;
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var info = new StackPanel();
+                info.Children.Add(Ui.T("🚕  " + Store.DayTitle(t.When) + " · " + t.When.ToString("HH:mm", Store.Inv), 14, semi: true));
+                var meta = string.Join(" · ", new[] { t.Route, t.Note }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (meta.Length > 0) info.Children.Add(Ui.T(meta, 12, Ui.Muted));
+                g.Children.Add(info);
+                var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                var amt = Ui.T(Store.Som(t.Amount), 15, semi: true);
+                amt.HorizontalAlignment = HorizontalAlignment.Right;
+                right.Children.Add(amt);
+                var status = Ui.Btn(t.Compensated ? "✓ Olindi" : "Kutilmoqda", () => _ = store.ToggleCompensated(tt),
+                    size: 11.5, pad: new Thickness(10, 3, 10, 3), bg: t.Compensated ? Ui.GreenSoft : Ui.Hex("#3A2E12"), fg: t.Compensated ? Ui.Green : Ui.Orange);
+                status.Margin = new Thickness(0, 4, 0, 0);
+                status.HorizontalAlignment = HorizontalAlignment.Right;
+                status.ToolTip = "Bosing — kompensatsiya belgisi (telefonga ham o'tadi)";
+                right.Children.Add(status);
+                Grid.SetColumn(right, 1);
+                g.Children.Add(right);
+
+                var body = new StackPanel();
+                body.Children.Add(g);
+                if (t.Images.Count > 0)
+                {
+                    var pics = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+                    int i = 0;
+                    foreach (var (name, url) in t.Images)
+                    {
+                        var src = Thumb(t.Id + "|" + (i++) + "|" + name, url);
+                        var img = new Image { Source = src, Width = 96, Height = 170, Stretch = Stretch.UniformToFill };
+                        var frame = new Border
+                        {
+                            Width = 96,
+                            Height = 170,
+                            CornerRadius = new CornerRadius(8),
+                            Margin = new Thickness(0, 0, 8, 0),
+                            Background = Ui.Panel,
+                            ClipToBounds = true,
+                            Cursor = Cursors.Hand,
+                            ToolTip = "Kattaroq ochish",
+                            Child = img,
+                        };
+                        var u = url;
+                        frame.MouseLeftButtonUp += (s, e) => Views.OpenUrl(u);
+                        pics.Children.Add(frame);
+                    }
+                    body.Children.Add(pics);
+                }
+                else
+                {
+                    body.Children.Add(Ui.T("Skrinshot yo'q", 11.5, Ui.Muted));
+                }
+                list.Children.Add(Ui.CardBox(body, new Thickness(16, 12, 16, 12)));
             }
         }
     }

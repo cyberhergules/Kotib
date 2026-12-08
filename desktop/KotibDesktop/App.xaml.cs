@@ -113,6 +113,9 @@ namespace KotibDesktop
                 ShowFromStart();
             }
 
+            // Start oynasi kengaysa/siljisa — panel uning yonida qolsin
+            if (open && panel.IsVisible && shownByStart) panel.PlaceAtRightEdge();
+
             // 3) Yopish
             if (panel.IsVisible && shownByStart && !panel.Pinned && !panel.IsActive)
             {

@@ -136,13 +136,43 @@ namespace KotibDesktop
             formHost.Content = expenseMode ? expenseForm.Root : taskForm.Root;
         }
 
-        /// <summary>O'ng chetga, ish maydoni balandligida</summary>
+        private string lastRect;
+
+        /// <summary>
+        /// O'ng chetga, ish maydoni balandligida. Start menyusi ochiq bo'lsa — uning o'ng tomoniga,
+        /// ustma-ust tushmasligi uchun (joy kam bo'lsa panel torayadi).
+        /// </summary>
         public void PlaceAtRightEdge()
         {
             var wa = SystemParameters.WorkArea;
-            Height = Math.Min(920, wa.Height - 8);
-            Left = wa.Right - Width - 2;
-            Top = wa.Bottom - Height - 2;
+            double width = 360;
+            double left = wa.Right - width - 2;
+            var r = Win32.StartRect();
+            if (r != null)
+            {
+                double scale = 1.0;
+                try { scale = VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { }
+                if (scale <= 0) scale = 1.0;
+                double startRight = r.Value.Right / scale;
+                double free = wa.Right - startRight - 4;
+                if (startRight > wa.Left + wa.Width * 0.3 && startRight < wa.Right - 40 && free >= 270)
+                {
+                    width = Math.Min(380, free);
+                    left = startRight + 2;
+                }
+                string key = r.Value + " @" + scale.ToString("0.##");
+                if (key != lastRect)
+                {
+                    lastRect = key;
+                    Log.Write("Start: " + key + " → panel x=" + left.ToString("0") + " w=" + width.ToString("0"));
+                }
+            }
+            double height = Math.Min(920, wa.Height - 8);
+            if (Math.Abs(Width - width) > 1) Width = width;
+            if (Math.Abs(Height - height) > 1) Height = height;
+            if (Math.Abs(Left - left) > 1) Left = left;
+            double top = wa.Bottom - height - 2;
+            if (Math.Abs(Top - top) > 1) Top = top;
         }
 
         public void ShowPassive()

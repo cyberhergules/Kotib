@@ -85,6 +85,17 @@ namespace KotibDesktop
         public string Note = "";
     }
 
+    public class TripItem
+    {
+        public string Id = "";
+        public DateTime When;
+        public long Amount;
+        public string Route = "";
+        public string Note = "";
+        public bool Compensated;
+        public List<(string Name, string Url)> Images = new List<(string, string)>();
+    }
+
     /// <summary>Notion API (2022-06-28) — "Kotib" sahifasidagi barcha jadvallar</summary>
     public class NotionClient
     {
@@ -493,6 +504,48 @@ namespace KotibDesktop
                 return w.Id;
             }
             return await Create(db, WorkProps(w)).ConfigureAwait(false);
+        }
+
+        // ===================== Ish yo'li (taksi) =====================
+
+        public async Task<List<TripItem>> GetTrips(string db, DateTime from, DateTime to)
+        {
+            var filter = new JsonObject { ["and"] = new JsonArray(NotDeleted(), DateOnOrAfter("Sana", from), DateBefore("Sana", to)) };
+            var sorts = new JsonArray(new JsonObject { ["property"] = "Sana", ["direction"] = "descending" });
+            var list = new List<TripItem>();
+            foreach (var page in await QueryAll(db, filter, sorts).ConfigureAwait(false))
+            {
+                var p = page["properties"];
+                var t = new TripItem
+                {
+                    Id = Id(page),
+                    Amount = (long)N(p, "Summa"),
+                    Route = S(p, "Marshrut"),
+                    Note = S(p, "Izoh"),
+                    Compensated = B(p, "Kompensatsiya"),
+                };
+                t.When = ParseWhen(DateStart(p, "Sana"), out _) ?? DateTime.Today;
+                if (p?["Rasmlar"]?["files"] is JsonArray files)
+                {
+                    foreach (var f in files)
+                    {
+                        string url = f?["file"]?["url"]?.GetValue<string>() ?? f?["external"]?["url"]?.GetValue<string>();
+                        if (!string.IsNullOrEmpty(url)) t.Images.Add((f?["name"]?.GetValue<string>() ?? "rasm.jpg", url));
+                    }
+                }
+                list.Add(t);
+            }
+            return list;
+        }
+
+        public Task SetCompensated(string pageId, bool value) =>
+            Patch(pageId, new JsonObject { ["Kompensatsiya"] = Check(value) });
+
+        public static async Task<byte[]> Download(string url)
+        {
+            using var res = await Http.GetAsync(url).ConfigureAwait(false);
+            res.EnsureSuccessStatusCode();
+            return await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
         }
     }
 }
