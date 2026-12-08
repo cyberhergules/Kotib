@@ -107,7 +107,8 @@ class TaskDoneReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                AppDb.get(app).dao().setTaskDone(id, true)
+                val t = AppDb.get(app).dao().task(id)
+                if (t != null && !t.done) TaskOps.toggle(app, t)
                 Notifier.cancel(app, TaskReminders.notifId(id))
             } finally {
                 pending.finish()

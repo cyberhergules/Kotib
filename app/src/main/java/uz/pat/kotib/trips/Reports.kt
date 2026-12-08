@@ -13,6 +13,7 @@ import uz.pat.kotib.data.WorkDay
 import uz.pat.kotib.data.WorkTrip
 import uz.pat.kotib.data.imageList
 import uz.pat.kotib.ui.fmtHours
+import uz.pat.kotib.ui.fmtMult
 import uz.pat.kotib.util.Prefs
 import uz.pat.kotib.util.T
 import uz.pat.kotib.util.som
@@ -31,6 +32,7 @@ object Reports {
         val trips: List<WorkTrip>,
         val includeWork: Boolean,
         val includeTrips: Boolean,
+        val multiplier: Float = 2f,
     )
 
     private val dmy = DateTimeFormatter.ofPattern("dd.MM.yyyy")
@@ -39,7 +41,7 @@ object Reports {
         val dao = AppDb.get(ctx).dao()
         val work = if (includeWork) dao.workDaysNow(month.atDay(1).toString(), month.plusMonths(1).atDay(1).toString()) else emptyList()
         val trips = if (includeTrips) dao.tripsNow(T.monthStart(month), T.monthEnd(month)) else emptyList()
-        return Data(month, Prefs(ctx).employeeName.trim(), work, trips, includeWork, includeTrips)
+        return Data(month, Prefs(ctx).employeeName.trim(), work, trips, includeWork, includeTrips, Prefs(ctx).overtimeMultiplier)
     }
 
     private fun wd(d: LocalDate) = T.weekdays[d.dayOfWeek.value - 1]
@@ -63,7 +65,9 @@ object Reports {
                 appendLine("${i + 1}. ${date.format(dmy)} (${wd(date)}) — ${fmtHours(w.hours)} soat" + (if (extra.isNotEmpty()) " — $extra" else ""))
             }
             val money = d.work.sumOf { it.amount }
-            appendLine("Jami: ${d.work.size} kun, ${fmtHours(d.work.sumOf { it.hours })} soat" + (if (money > 0) ", ${money.som()}" else ""))
+            val hrs = d.work.sumOf { it.hours }
+            appendLine("Jami: ${d.work.size} kun, ${fmtHours(hrs)} soat" + (if (money > 0) ", ${money.som()}" else ""))
+            appendLine("Haq koeffitsienti: ${fmtMult(d.multiplier)} — to'lanadigan soat: ${fmtHours(hrs * d.multiplier)}")
             appendLine()
         }
         if (d.includeTrips) {
@@ -148,10 +152,12 @@ object Reports {
                 )
             }
             val money = d.work.sumOf { it.amount }
+            val hrs = d.work.sumOf { it.hours }
             line(
-                "Jami: ${d.work.size} kun, ${fmtHours(d.work.sumOf { it.hours })} soat" + (if (money > 0) ", ${money.som()}" else ""),
-                headP, 18f,
+                "Jami: ${d.work.size} kun, ${fmtHours(hrs)} soat" + (if (money > 0) ", ${money.som()}" else ""),
+                headP, 4f,
             )
+            line("Haq koeffitsienti: ${fmtMult(d.multiplier)} — to'lanadigan soat: ${fmtHours(hrs * d.multiplier)}", textP, 18f)
         }
 
         if (d.includeTrips) {

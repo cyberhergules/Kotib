@@ -275,11 +275,25 @@ fun SettingsScreen() {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
+        var mult by remember { mutableStateOf(prefs.overtimeMultiplier) }
+        Text(
+            "Qo'shimcha ish haqi koeffitsienti",
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+        )
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1f, 1.5f, 2f, 3f).forEach { m ->
+                Pill(fmtMult(m), mult == m) {
+                    mult = m
+                    prefs.overtimeMultiplier = m
+                }
+            }
+        }
         var empName by remember { mutableStateOf(prefs.employeeName) }
         OutlinedTextField(
             value = empName,
             onValueChange = { empName = it; prefs.employeeName = it },
-            label = { Text("Ism familiyangiz (buxgalter hisoboti uchun)") },
+            label = { Text("Ism familiyangiz (salomlashish va hisobot uchun)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )

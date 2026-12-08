@@ -3,6 +3,8 @@ package uz.pat.kotib.ui
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -75,38 +77,78 @@ fun isDarkActive(): Boolean {
 
 private val Black = Color(0xFF000000)
 
+/** Minimal palitra: neytral fon, bitta ko'k urg'u (dizayn kanvasi bilan bir xil) */
+private val LightScheme = lightColorScheme(
+    primary = Color(0xFF2F5FD0),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8EEFC),
+    onPrimaryContainer = Color(0xFF13306F),
+    secondaryContainer = Color(0xFFEEF1F6),
+    onSecondaryContainer = Color(0xFF16181D),
+    background = Color(0xFFFAFAF9),
+    onBackground = Color(0xFF16181D),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF16181D),
+    surfaceVariant = Color(0xFFEFF1F4),
+    onSurfaceVariant = Color(0xFF5F6672),
+    outline = Color(0xFFB8BCC4),
+    outlineVariant = Color(0xFFE6E7EA),
+    errorContainer = Color(0xFFFDECEA),
+    onErrorContainer = Color(0xFF8A1C12),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFAFAF9),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF4F4F2),
+    surfaceContainerHighest = Color(0xFFF0F0EE),
+)
+
+private val DarkScheme = darkColorScheme(
+    primary = Color(0xFF8AB0FF),
+    onPrimary = Color(0xFF0B1B44),
+    primaryContainer = Color(0xFF1B2C55),
+    onPrimaryContainer = Color(0xFFDCE6FF),
+    secondaryContainer = Color(0xFF1C1E22),
+    onSecondaryContainer = Color(0xFFE6E7EA),
+    background = Black,
+    onBackground = Color(0xFFEDEDEF),
+    surface = Black,
+    onSurface = Color(0xFFEDEDEF),
+    surfaceVariant = Color(0xFF1C1E22),
+    onSurfaceVariant = Color(0xFFA3A8B2),
+    outline = Color(0xFF5A5F69),
+    outlineVariant = Color(0xFF26292E),
+    errorContainer = Color(0xFF3A1512),
+    onErrorContainer = Color(0xFFFFDAD5),
+    surfaceContainerLowest = Black,
+    surfaceContainerLow = Color(0xFF0B0B0B),
+    surfaceContainer = Color(0xFF101112),
+    surfaceContainerHigh = Color(0xFF17181A),
+    surfaceContainerHighest = Color(0xFF1E2023),
+)
+
 @Composable
 fun KotibTheme(content: @Composable () -> Unit) {
     val dark = isDarkActive()
-    val ctx = LocalContext.current
-    val base = when {
-        Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(ctx)
-        Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(ctx)
-        dark -> darkColorScheme(primary = Color(0xFF8AB4FF))
-        else -> lightColorScheme(primary = Brand)
-    }
-    // Tungi rejim — to'liq qora fon (AMOLED ekranda batareyani tejaydi)
-    val scheme = if (dark) {
-        base.copy(
-            background = Black,
-            surface = Black,
-            surfaceContainerLowest = Black,
-            surfaceContainerLow = Color(0xFF0B0B0B),
-            surfaceContainer = Color(0xFF121212),
-            surfaceContainerHigh = Color(0xFF1A1A1A),
-            surfaceContainerHighest = Color(0xFF222222),
-            surfaceVariant = Color(0xFF1E1E1E),
-        )
-    } else {
-        base
-    }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, content = content)
+}
+
+/** Ingichka chegarali oq karta */
+@Composable
+fun MinimalCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(18.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        content = content,
+    )
 }
 
 @Composable
 fun ScreenTitle(text: String, sub: String? = null) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
-        Text(text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         if (sub != null) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -114,10 +156,12 @@ fun ScreenTitle(text: String, sub: String? = null) {
 @Composable
 fun SectionTitle(text: String) {
     Text(
-        text,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        text.uppercase(),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        letterSpacing = 0.5.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -125,7 +169,9 @@ fun SectionTitle(text: String) {
 fun StatCard(title: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Card(
         modifier = modifier.then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)

@@ -36,14 +36,14 @@ class KotibWidget : AppWidgetProvider() {
                     val dao = AppDb.get(app).dao()
                     val today = dao.sumExpenses(T.dayStart(), T.dayEnd())
                     val month = dao.sumExpenses(T.monthStart(), T.monthEnd())
-                    val uncat = dao.uncategorizedCountNow()
+                    val dueTasks = dao.dueTaskCount(java.time.LocalDate.now().toString())
                     val alarm = AlarmScheduler.nextAlarmText(app)
 
                     val v = RemoteViews(app.packageName, R.layout.widget_kotib)
                     v.setTextViewText(R.id.w_today, today.som())
                     v.setTextViewText(R.id.w_month, month.som())
                     v.setTextViewText(R.id.w_alarm, "⏰ " + (alarm ?: "—"))
-                    v.setTextViewText(R.id.w_uncat, if (uncat > 0) "❔ $uncat ta kategoriyasiz" else "")
+                    v.setTextViewText(R.id.w_uncat, if (dueTasks > 0) "✓ $dueTasks ta vazifa bugun" else "Bugun vazifa yo'q")
 
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     val add = Intent(app, MainActivity::class.java)

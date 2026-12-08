@@ -97,7 +97,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text=""
-            android:textColor="#C62828"
+            android:textColor="@color/w_accent"
             android:textSize="12sp" />
 
         <TextView

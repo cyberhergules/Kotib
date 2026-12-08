@@ -151,6 +151,12 @@ data class Task(
     val createdAt: Long = System.currentTimeMillis(),
     /** Kelajakda Notion bilan sinxronlash uchun */
     val notionId: String? = null,
+    /** 0 — oddiy, 1 — o'rta, 2 — muhim */
+    @ColumnInfo(defaultValue = "0") val priority: Int = 0,
+    /** Teg: "Ish", "Oila", "Shaxsiy"... */
+    @ColumnInfo(defaultValue = "''") val project: String = "",
+    /** "", DAILY, WEEKLY, MONTHLY, WORKDAYS */
+    @ColumnInfo(defaultValue = "''") val repeat: String = "",
 )
 
 /** Kunni qo'lda belgilash: type = OFF (dam) yoki WORK (ish kuni) */

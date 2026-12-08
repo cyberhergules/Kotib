@@ -81,6 +81,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("sixDayWeek", false)
         set(v) = sp.edit().putBoolean("sixDayWeek", v).apply()
 
+    /** Qo'shimcha ish haqi koeffitsienti (masalan, 2 — ikki barobar) */
+    var overtimeMultiplier: Float
+        get() = sp.getFloat("overtimeMultiplier", 2f)
+        set(v) = sp.edit().putFloat("overtimeMultiplier", v).apply()
+
     /** "system", "light" yoki "dark" */
     var theme: String
         get() = sp.getString("theme", "system") ?: "system"

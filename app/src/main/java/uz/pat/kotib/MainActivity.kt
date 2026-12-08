@@ -11,7 +11,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -35,6 +43,7 @@ import uz.pat.kotib.ui.MoreScreen
 import uz.pat.kotib.ui.PlacesScreen
 import uz.pat.kotib.ui.RecsScreen
 import uz.pat.kotib.ui.SettingsScreen
+import uz.pat.kotib.ui.TasksScreen
 import uz.pat.kotib.ui.isDarkActive
 
 class MainActivity : ComponentActivity() {
@@ -45,6 +54,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_ADD_EXPENSE = "add_expense"
 
         const val SCREEN_HOME = "home"
+        const val SCREEN_TASKS = "tasks"
         const val SCREEN_MONEY = "money"
         const val SCREEN_CAL = "calendar"
         const val SCREEN_PLACES = "places"
@@ -55,13 +65,13 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_SETTINGS = "settings"
 
         private val TABS = listOf(
-            Triple(SCREEN_HOME, "🏠", "Bosh"),
-            Triple(SCREEN_MONEY, "💳", "Pul"),
-            Triple(SCREEN_CAL, "📅", "Kalendar"),
-            Triple(SCREEN_PLACES, "📍", "Joylar"),
-            Triple(SCREEN_MORE, "☰", "Yana"),
+            Triple(SCREEN_HOME, Icons.Outlined.Home, "Bosh"),
+            Triple(SCREEN_TASKS, Icons.Outlined.CheckCircle, "Vazifalar"),
+            Triple(SCREEN_CAL, Icons.Outlined.DateRange, "Kalendar"),
+            Triple(SCREEN_MONEY, Icons.Outlined.ShoppingCart, "Pul"),
+            Triple(SCREEN_MORE, Icons.Outlined.Menu, "Yana"),
         )
-        private val SUB = setOf(SCREEN_ALARMS, SCREEN_LIMITS, SCREEN_RECS, SCREEN_SETTINGS)
+        private val SUB = setOf(SCREEN_ALARMS, SCREEN_LIMITS, SCREEN_RECS, SCREEN_SETTINGS, SCREEN_PLACES)
     }
 
     private var screen by mutableStateOf(SCREEN_HOME)
@@ -105,14 +115,19 @@ class MainActivity : ComponentActivity() {
         }
         Scaffold(
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                     val current = if (screen in SUB) SCREEN_MORE else screen
                     TABS.forEach { (id, icon, label) ->
                         NavigationBarItem(
                             selected = current == id,
                             onClick = { screen = id },
-                            icon = { Text(icon, fontSize = 20.sp) },
-                            label = { Text(label) },
+                            icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                            ),
                         )
                     }
                 }
@@ -127,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     }
                     when (screen) {
                         SCREEN_HOME -> HomeScreen(nav)
+                        SCREEN_TASKS -> TasksScreen()
                         SCREEN_MONEY -> MoneyScreen(
                             addRequest = addExpenseRequest,
                             onAddHandled = { addExpenseRequest = false },

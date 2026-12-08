@@ -160,6 +160,27 @@ interface KotibDao {
     @Query("SELECT * FROM tasks WHERE date = :date ORDER BY done, time, id")
     fun tasksOn(date: String): Flow<List<Task>>
 
+    @Query(
+        "SELECT * FROM tasks WHERE done = 0 ORDER BY CASE WHEN date IS NULL THEN 1 ELSE 0 END, date, " +
+            "CASE WHEN time IS NULL THEN 1 ELSE 0 END, time, priority DESC, id",
+    )
+    fun openTasks(): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks WHERE done = 1 ORDER BY id DESC LIMIT 100")
+    fun doneTasks(): Flow<List<Task>>
+
+    @Query("SELECT DISTINCT project FROM tasks WHERE project != '' ORDER BY project")
+    fun projects(): Flow<List<String>>
+
+    @Query("SELECT COUNT(*) FROM tasks WHERE done = 0 AND date IS NOT NULL AND date <= :today")
+    suspend fun dueTaskCount(today: String): Int
+
+    @Query("SELECT * FROM tasks WHERE done = 0 AND date IS NOT NULL AND date <= :today ORDER BY date, time, priority DESC")
+    fun dueTasks(today: String): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks WHERE date = :today AND done = 1")
+    fun doneOn(today: String): Flow<List<Task>>
+
     @Query("SELECT * FROM tasks WHERE date IS NULL ORDER BY done, id DESC")
     fun tasksNoDate(): Flow<List<Task>>
 
