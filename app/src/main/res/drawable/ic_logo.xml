@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kotib logosi: ko'k fon + daftar (vidjet va tez kiritish oynasi uchun) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="68" android:viewportHeight="68">
+    <path android:fillColor="#2F5FD0"
+        android:pathData="M16,0h36a16,16 0 0 1 16,16v36a16,16 0 0 1 -16,16h-36a16,16 0 0 1 -16,-16v-36a16,16 0 0 1 16,-16z"/>
+    <group android:translateX="-20" android:translateY="-20">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M36,30h36a4,4 0 0 1 4,4v40a4,4 0 0 1 -4,4h-36a4,4 0 0 1 -4,-4v-40a4,4 0 0 1 4,-4z"/>
+        <path android:fillColor="#2F5FD0"
+            android:pathData="M41,42h26v4h-26z M41,51h26v4h-26z M41,60h16v4h-16z"/>
+        <path android:fillColor="#FFC83D"
+            android:pathData="M66,58l8,8l-4,4l-8,-8z"/>
+    </group>
+</vector>

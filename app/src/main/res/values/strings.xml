@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Kotib</string>
-    <string name="widget_desc">Bugungi va oylik harajat, keyingi budilnik</string>
+    <string name="widget_desc">Harajat, kategoriya tugmalari, vazifalar va budilnik</string>
+    <string name="mini_widget_desc">Bir bosishda harajat yoki vazifa qo\'shish</string>
 </resources>

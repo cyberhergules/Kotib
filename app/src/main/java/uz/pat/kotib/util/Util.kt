@@ -121,6 +121,16 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("notionArchive", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("notionArchive", v).apply()
 
+    /** Tez kiritishda standart to'lov turi: "NAQD" yoki karta oxirgi 4 raqami */
+    var defaultPay: String
+        get() = sp.getString("default_pay", "NAQD") ?: "NAQD"
+        set(v) = sp.edit().putString("default_pay", v).apply()
+
+    /** Tez kiritish oynasida oxirgi tanlangan bo'lim: "expense" yoki "task" */
+    var quickLastMode: String
+        get() = sp.getString("quick_mode", "expense") ?: "expense"
+        set(v) = sp.edit().putString("quick_mode", v).apply()
+
     /** "system", "light" yoki "dark" */
     var theme: String
         get() = sp.getString("theme", "system") ?: "system"

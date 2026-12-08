@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_bg">#2F5FD0</color>
-    <color name="w_text">#1B1B1F</color>
-    <color name="w_muted">#5E5E66</color>
+    <color name="w_bg">#F7F8FA</color>
+    <color name="w_chip">#ECEEF2</color>
+    <color name="w_text">#15171A</color>
+    <color name="w_muted">#6B7079</color>
     <color name="w_accent">#2F5FD0</color>
+    <color name="w_line">#E3E6EB</color>
 </resources>

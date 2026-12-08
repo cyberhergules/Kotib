@@ -82,6 +82,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handle(intent)
         setContent { KotibTheme { App() } }
+        // Bir marta: tezkor sozlamalarga "Kotib" plitkasini qo'shishni taklif qilish
+        if (android.os.Build.VERSION.SDK_INT >= 33 && uz.pat.kotib.util.Prefs(this).once("ask_tile_v09")) {
+            window.decorView.postDelayed({ uz.pat.kotib.quick.KotibTileService.requestAdd(this) }, 1200)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

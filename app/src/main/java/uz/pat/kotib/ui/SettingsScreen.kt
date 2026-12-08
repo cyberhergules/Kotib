@@ -164,6 +164,30 @@ fun SettingsScreen() {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
+        // ---------------- Tez kiritish ----------------
+        SectionTitle("Tez kiritish (plitka va vidjet)")
+        var defPay by remember { mutableStateOf(prefs.defaultPay) }
+        Text(
+            "Harajat tez kiritilganda standart to'lov turi:",
+            modifier = Modifier.padding(horizontal = 16.dp),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Pill("💵 Naqd", defPay == "NAQD") { defPay = "NAQD"; prefs.defaultPay = "NAQD" }
+            prefs.cardMap.forEach { (last4, name) ->
+                Pill("💳 $name", defPay == last4) { defPay = last4; prefs.defaultPay = last4 }
+            }
+        }
+        InfoCard(
+            "Telefon tepasidan pastga tortganda chiqadigan tezkor sozlamalarga \"Kotib\" plitkasini qo'shing — " +
+                "bosilganda harajat yoki vazifa oynasi ochiladi. Bosh ekranga \"Kotib · tez kiritish\" vidjetini ham qo'yish mumkin.",
+            "Plitkani qo'shish",
+        ) { uz.pat.kotib.quick.KotibTileService.requestAdd(ctx) }
+
         // ---------------- Bank ilovalari ----------------
         SectionTitle("Bank ilovasi bildirishnomalari")
         Text(

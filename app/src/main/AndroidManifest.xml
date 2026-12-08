@@ -65,6 +65,14 @@
             android:theme="@style/Theme.Kotib.Translucent" />
 
         <activity
+            android:name=".quick.QuickAddActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="uz.pat.kotib.quick"
+            android:theme="@style/Theme.Kotib.Translucent"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".limits.BlockActivity"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -123,6 +131,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.KotibMiniWidget"
+            android:exported="true"
+            android:label="Kotib · tez kiritish">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kotib_mini_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.KotibWidget"
             android:exported="true">
             <intent-filter>
@@ -151,6 +171,20 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <service
+            android:name=".quick.KotibTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat"
+            android:label="Kotib"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
         </service>
 
         <service

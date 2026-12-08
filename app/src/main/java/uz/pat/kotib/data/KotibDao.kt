@@ -59,6 +59,10 @@ interface KotibDao {
     @Query("UPDATE expenses SET category = :cat WHERE merchant = :merchant AND category IS NULL AND isIncome = 0")
     suspend fun categorizeMerchant(merchant: String, cat: String)
 
+    /** Eng ko'p ishlatilgan kategoriyalar (vidjet tugmalari uchun) */
+    @Query("SELECT category FROM expenses WHERE category IS NOT NULL AND isIncome = 0 AND timestamp >= :since GROUP BY category ORDER BY COUNT(*) DESC LIMIT :limit")
+    suspend fun topCategories(since: Long, limit: Int): List<String>
+
     // ---------- Kategoriyalar ----------
     @Query("SELECT * FROM categories ORDER BY sortOrder, name")
     fun categories(): Flow<List<Category>>

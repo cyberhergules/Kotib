@@ -14,10 +14,16 @@ import uz.pat.kotib.MainActivity
 import uz.pat.kotib.R
 import uz.pat.kotib.alarm.AlarmScheduler
 import uz.pat.kotib.data.AppDb
+import uz.pat.kotib.quick.QuickAddActivity
 import uz.pat.kotib.util.T
+import uz.pat.kotib.util.grouped
 import uz.pat.kotib.util.som
+import java.time.LocalDate
 
-/** Bosh ekran vidjeti: bugungi/oylik harajat, keyingi budilnik, "+ Harajat" tugmasi */
+/**
+ * Bosh ekran vidjeti: bugungi/oylik harajat, eng ko'p ishlatiladigan 4 kategoriya tugmasi
+ * (bosilsa — darhol summa kiritish), "+" (barcha kategoriyalar), vazifalar va budilnik.
+ */
 class KotibWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -26,40 +32,116 @@ class KotibWidget : AppWidgetProvider() {
     }
 
     companion object {
+        private val CHIP_IDS = intArrayOf(R.id.w_c1, R.id.w_c2, R.id.w_c3, R.id.w_c4)
+        private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
         fun refresh(ctx: Context, onDone: (() -> Unit)? = null) {
             val app = ctx.applicationContext
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val mgr = AppWidgetManager.getInstance(app)
-                    val ids = mgr.getAppWidgetIds(ComponentName(app, KotibWidget::class.java))
-                    if (ids.isEmpty()) return@launch
-                    val dao = AppDb.get(app).dao()
-                    val today = dao.sumExpenses(T.dayStart(), T.dayEnd())
-                    val month = dao.sumExpenses(T.monthStart(), T.monthEnd())
-                    val dueTasks = dao.dueTaskCount(java.time.LocalDate.now().toString())
-                    val alarm = AlarmScheduler.nextAlarmText(app)
-
-                    val v = RemoteViews(app.packageName, R.layout.widget_kotib)
-                    v.setTextViewText(R.id.w_today, today.som())
-                    v.setTextViewText(R.id.w_month, month.som())
-                    v.setTextViewText(R.id.w_alarm, "⏰ " + (alarm ?: "—"))
-                    v.setTextViewText(R.id.w_uncat, if (dueTasks > 0) "✓ $dueTasks ta vazifa bugun" else "Bugun vazifa yo'q")
-
-                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    val add = Intent(app, MainActivity::class.java)
-                        .putExtra(MainActivity.EXTRA_ACTION, MainActivity.ACTION_ADD_EXPENSE)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    val open = Intent(app, MainActivity::class.java)
-                        .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_MONEY)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    v.setOnClickPendingIntent(R.id.w_add, PendingIntent.getActivity(app, 901, add, flags))
-                    v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(app, 902, open, flags))
-                    mgr.updateAppWidget(ids, v)
+                    updateMain(app)
+                    KotibMiniWidget.update(app)
                 } catch (_: Exception) {
                 } finally {
                     onDone?.invoke()
                 }
             }
+        }
+
+        private suspend fun updateMain(app: Context) {
+            val mgr = AppWidgetManager.getInstance(app)
+            val ids = mgr.getAppWidgetIds(ComponentName(app, KotibWidget::class.java))
+            if (ids.isEmpty()) return
+            val dao = AppDb.get(app).dao()
+            val todayDate = LocalDate.now()
+            val today = dao.sumExpenses(T.dayStart(), T.dayEnd())
+            val month = dao.sumExpenses(T.monthStart(), T.monthEnd())
+            val dueTasks = dao.dueTaskCount(todayDate.toString())
+            val alarm = AlarmScheduler.nextAlarmText(app)
+
+            // Kategoriya tugmalari: oxirgi 60 kunda eng ko'p ishlatilganlar, yetmasa — ro'yxat boshidagilar
+            val all = dao.categoriesNow()
+            val top = dao.topCategories(T.dayStart(todayDate.minusDays(60)), 4).toMutableList()
+            for (c in all) {
+                if (top.size >= 4) break
+                if (c.name !in top) top.add(c.name)
+            }
+
+            val v = RemoteViews(app.packageName, R.layout.widget_kotib)
+            v.setTextViewText(
+                R.id.w_date,
+                "${T.weekdaysShort[todayDate.dayOfWeek.value - 1]}, ${todayDate.dayOfMonth} ${T.months[todayDate.monthValue - 1].lowercase()}",
+            )
+            v.setTextViewText(R.id.w_today, today.som())
+            v.setTextViewText(R.id.w_month_label, T.months[todayDate.monthValue - 1])
+            v.setTextViewText(R.id.w_month, month.grouped())
+            v.setTextViewText(R.id.w_alarm, "⏰ " + (alarm ?: "—"))
+            v.setTextViewText(R.id.w_tasks, if (dueTasks > 0) "✓ Bugun $dueTasks ta vazifa" else "Bugun vazifa yo'q")
+
+            CHIP_IDS.forEachIndexed { i, id ->
+                val name = top.getOrNull(i)
+                if (name == null) {
+                    v.setViewVisibility(id, android.view.View.INVISIBLE)
+                } else {
+                    val emoji = all.firstOrNull { it.name == name }?.emoji ?: "📦"
+                    v.setViewVisibility(id, android.view.View.VISIBLE)
+                    v.setTextViewText(id, "$emoji\n$name")
+                    v.setOnClickPendingIntent(
+                        id,
+                        PendingIntent.getActivity(app, 910 + i, QuickAddActivity.intent(app, QuickAddActivity.MODE_EXPENSE, name), FLAGS),
+                    )
+                }
+            }
+            v.setOnClickPendingIntent(
+                R.id.w_add,
+                PendingIntent.getActivity(app, 920, QuickAddActivity.intent(app, QuickAddActivity.MODE_EXPENSE), FLAGS),
+            )
+            v.setOnClickPendingIntent(
+                R.id.w_add_task,
+                PendingIntent.getActivity(app, 921, QuickAddActivity.intent(app, QuickAddActivity.MODE_TASK), FLAGS),
+            )
+            v.setOnClickPendingIntent(R.id.w_tasks, PendingIntent.getActivity(app, 922, screen(app, MainActivity.SCREEN_TASKS), FLAGS))
+            v.setOnClickPendingIntent(R.id.w_sums, PendingIntent.getActivity(app, 923, screen(app, MainActivity.SCREEN_MONEY), FLAGS))
+            v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(app, 924, screen(app, MainActivity.SCREEN_HOME), FLAGS))
+            mgr.updateAppWidget(ids, v)
+        }
+
+        fun screen(app: Context, s: String): Intent =
+            Intent(app, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_SCREEN, s)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+}
+
+/** Kichik vidjet: Kotib logosi + "Harajat" va "Vazifa" tugmalari */
+class KotibMiniWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        update(context)
+    }
+
+    companion object {
+        private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+        fun update(ctx: Context) {
+            val app = ctx.applicationContext
+            val mgr = AppWidgetManager.getInstance(app)
+            val ids = mgr.getAppWidgetIds(ComponentName(app, KotibMiniWidget::class.java))
+            if (ids.isEmpty()) return
+            val v = RemoteViews(app.packageName, R.layout.widget_mini)
+            v.setOnClickPendingIntent(
+                R.id.m_expense,
+                PendingIntent.getActivity(app, 930, QuickAddActivity.intent(app, QuickAddActivity.MODE_EXPENSE), FLAGS),
+            )
+            v.setOnClickPendingIntent(
+                R.id.m_task,
+                PendingIntent.getActivity(app, 931, QuickAddActivity.intent(app, QuickAddActivity.MODE_TASK), FLAGS),
+            )
+            v.setOnClickPendingIntent(
+                R.id.m_logo,
+                PendingIntent.getActivity(app, 932, KotibWidget.screen(app, MainActivity.SCREEN_HOME), FLAGS),
+            )
+            mgr.updateAppWidget(ids, v)
         }
     }
 }
