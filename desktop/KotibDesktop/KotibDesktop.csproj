@@ -10,8 +10,8 @@
     <AssemblyName>KotibPanel</AssemblyName>
     <RootNamespace>KotibDesktop</RootNamespace>
     <ApplicationIcon>kotib.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
-    <Product>Kotib Panel</Product>
+    <Version>0.2.0</Version>
+    <Product>Kotib</Product>
     <Company>PAT</Company>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

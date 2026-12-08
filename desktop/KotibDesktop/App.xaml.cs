@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,8 +13,11 @@ namespace KotibDesktop
     {
         private const int HotkeyId = 0x4B54; // "KT"
         private Mutex single;
+        private EventWaitHandle wake;
         private AppSettings settings;
+        private Store store;
         private PanelWindow panel;
+        private MainWindow main;
         private WinForms.NotifyIcon tray;
         private bool startWasOpen;
         private WinKeyWatcher keys;
@@ -27,19 +31,29 @@ namespace KotibDesktop
         {
             base.OnStartup(e);
             single = new Mutex(true, "KotibPanel_SingleInstance", out bool first);
+            wake = new EventWaitHandle(false, EventResetMode.AutoReset, "KotibPanel_Wake");
             if (!first)
             {
+                // Dastur allaqachon ishlayapti — o'sha nusxaning oynasini ochamiz
+                wake.Set();
                 Shutdown();
                 return;
             }
 
             DispatcherUnhandledException += (s, a) => { Log.Write("XATO: " + a.Exception); a.Handled = true; };
             AppDomain.CurrentDomain.UnhandledException += (s, a) => Log.Write("XATO: " + a.ExceptionObject);
-            Log.Write("Kotib paneli ishga tushdi. " + Environment.OSVersion);
+            Log.Write("Kotib ishga tushdi. " + Environment.OSVersion);
 
             settings = AppSettings.Load();
             settings.ApplyAutoStart();
-            panel = new PanelWindow(settings);
+            store = new Store(settings);
+            main = new MainWindow(store);
+            panel = new PanelWindow(store, OpenMain);
+            var waker = new Thread(() =>
+            {
+                while (wake.WaitOne()) Dispatcher.BeginInvoke(new Action(() => OpenMain(null)));
+            }) { IsBackground = true };
+            waker.Start();
 
             // Win+Shift+K
             var handle = new WindowInteropHelper(panel).EnsureHandle();
@@ -56,8 +70,10 @@ namespace KotibDesktop
             watcher.Tick += (s, a) => WatchStart();
             watcher.Start();
 
+            bool auto = e.Args.Any(a => a == "--autostart");
             if (string.IsNullOrWhiteSpace(settings.Token)) AskToken();
-            else panel.ShowActive();
+            else if (!auto) OpenMain(null);
+            _ = store.Load(true);
         }
 
         private void WatchStart()
@@ -135,7 +151,8 @@ namespace KotibDesktop
             catch { tray.Icon = System.Drawing.SystemIcons.Application; }
 
             var menu = new WinForms.ContextMenuStrip();
-            menu.Items.Add("Panelni ochish", null, (s, a) => panel.ShowActive());
+            menu.Items.Add("Kotibni ochish", null, (s, a) => OpenMain(null));
+            menu.Items.Add("Panel (Win+Shift+K)", null, (s, a) => panel.ShowActive());
             var withStart = new WinForms.ToolStripMenuItem("Start bilan birga chiqsin") { Checked = settings.ShowWithStart, CheckOnClick = true };
             withStart.CheckedChanged += (s, a) => { settings.ShowWithStart = withStart.Checked; settings.Save(); };
             menu.Items.Add(withStart);
@@ -153,6 +170,10 @@ namespace KotibDesktop
                 {
                     if (panel.IsVisible) panel.Hide(); else { shownByStart = false; panel.ShowActive(); }
                 }
+            };
+            tray.MouseDoubleClick += (s, a) =>
+            {
+                if (a.Button == WinForms.MouseButtons.Left) { panel.Hide(); OpenMain(null); }
             };
         }
 
@@ -183,8 +204,8 @@ namespace KotibDesktop
                 settings.Token = box.Text.Trim();
                 settings.Save();
                 win.Close();
-                panel.ShowActive();
-                await panel.Reload(true);
+                OpenMain(null);
+                await store.Load(true);
             };
             sp.Children.Add(btn);
             win.Content = sp;
@@ -193,11 +214,17 @@ namespace KotibDesktop
             box.Focus();
         }
 
+        private void OpenMain(string page)
+        {
+            main.ShowAndFocus(page);
+        }
+
         private void Quit()
         {
             keys?.Dispose();
             try { Win32.UnregisterHotKey(new WindowInteropHelper(panel).Handle, HotkeyId); } catch { }
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
+            if (main != null) { main.Quitting = true; main.Close(); }
             Shutdown();
         }
 

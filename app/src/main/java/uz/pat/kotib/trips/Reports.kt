@@ -267,10 +267,7 @@ object WorkReport {
                 full.forEach { appendLine(LocalDate.parse(it.date).format(dmy)) }
             }
             if (hourly.isNotEmpty()) {
-                if (full.isNotEmpty()) {
-                    appendLine()
-                    appendLine()
-                }
+                if (full.isNotEmpty()) appendLine() // bo'limlar orasida bitta bo'sh qator
                 appendLine("По часу")
                 hourly.forEach { w ->
                     val d = LocalDate.parse(w.date).format(dmy)
