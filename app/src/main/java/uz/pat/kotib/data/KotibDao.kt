@@ -206,6 +206,10 @@ interface KotibDao {
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun task(id: Long): Task?
 
+    /** Kechagi (bajarilmay qolgan) har kungi vazifalar — bugunga ko'chiriladi */
+    @Query("SELECT * FROM tasks WHERE done = 0 AND repeat IN ('DAILY', 'WORKDAYS') AND date IS NOT NULL AND date < :today")
+    suspend fun staleRoutines(today: String): List<Task>
+
     @Upsert
     suspend fun upsertTask(t: Task): Long
 

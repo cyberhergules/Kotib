@@ -219,7 +219,7 @@ fun QuickAddField(defaultDate: LocalDate? = null, placeholder: String = "Vazifa 
     }
 }
 
-private enum class TaskFilter(val label: String) { ALL("Hammasi"), TODAY("Bugun"), NODATE("Sanasiz"), DONE("Tayyor") }
+private enum class TaskFilter(val label: String) { ALL("Hammasi"), TODAY("Bugun"), ROUTINE("↻ Har kuni"), NODATE("Sanasiz"), DONE("Tayyor") }
 
 @Composable
 fun TasksScreen() {
@@ -238,7 +238,16 @@ fun TasksScreen() {
     val weekEndS = today.plusDays(7).toString()
     val projects = (open.map { it.project } + done.map { it.project }).filter { it.isNotBlank() }.distinct().sorted()
 
-    val base = (if (filter == TaskFilter.DONE) done else open).filter { project == null || it.project == project }
+    androidx.compose.runtime.LaunchedEffect(Unit) { withContext(Dispatchers.IO) { TaskOps.rollRoutines(ctx) } }
+
+    // Har kungi vazifalar (odatlar) alohida bo'limda turadi
+    val routineOpen = open.filter { TaskOps.isRoutine(it) && (project == null || it.project == project) }
+    val routineToday = routineOpen.filter { it.date != null && it.date <= todayS }.sortedBy { it.time ?: "99" } +
+        done.filter { TaskOps.isRoutine(it) && it.date == todayS && (project == null || it.project == project) }
+    val routineDone = routineToday.count { it.done }
+
+    val base = (if (filter == TaskFilter.DONE) done else open.filter { !TaskOps.isRoutine(it) })
+        .filter { project == null || it.project == project }
     val overdue = base.filter { it.date != null && it.date < todayS }
     val todayL = base.filter { it.date == todayS }
     val tomorrowL = base.filter { it.date == tomorrowS }
@@ -252,6 +261,10 @@ fun TasksScreen() {
             "Shu hafta" to weekL, "Keyinroq" to laterL, "Sanasiz" to noDateL,
         )
         TaskFilter.TODAY -> listOf("Muddati o'tgan" to overdue, "Bugun" to todayL)
+        TaskFilter.ROUTINE -> listOf(
+            "Har kuni" to routineOpen.filter { it.repeat == "DAILY" },
+            "Ish kunlari" to routineOpen.filter { it.repeat == "WORKDAYS" },
+        )
         TaskFilter.NODATE -> listOf("Sanasiz" to noDateL)
         TaskFilter.DONE -> listOf("Bajarilgan" to base)
     }.filter { it.second.isNotEmpty() }
@@ -285,6 +298,7 @@ fun TasksScreen() {
                     val count = when (f) {
                         TaskFilter.ALL -> open.size
                         TaskFilter.TODAY -> open.count { it.date != null && it.date <= todayS }
+                        TaskFilter.ROUTINE -> routineOpen.size
                         TaskFilter.NODATE -> open.count { it.date == null }
                         TaskFilter.DONE -> -1
                     }
@@ -303,7 +317,48 @@ fun TasksScreen() {
                 }
             }
         }
-        if (groups.isEmpty()) {
+        // ---- Har kuni: bugungi odatlar ro'yxati ----
+        if (filter == TaskFilter.ALL || filter == TaskFilter.TODAY || filter == TaskFilter.ROUTINE) {
+            item(key = "routine_head") {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (filter == TaskFilter.ROUTINE) "TAKRORLANADIGAN VAZIFALAR" else "HAR KUNI" + if (routineToday.isNotEmpty()) " · $routineDone / ${routineToday.size}" else "",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        editing = Task(title = "", date = todayS, repeat = "DAILY")
+                    }) { Text("+ Har kungi vazifa", fontSize = 13.sp) }
+                }
+            }
+            if (filter != TaskFilter.ROUTINE) {
+                if (routineToday.isEmpty()) {
+                    item(key = "routine_empty") {
+                        Text(
+                            "Har kuni qilinadigan ishlarni qo'shing (masalan: sport, kitob o'qish, hisobotni tekshirish). " +
+                                "Ular har kuni o'zi paydo bo'ladi, bajarilmay qolsa — keyingi kunga ko'chadi.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                } else {
+                    items(routineToday, key = { "r" + it.id }) { t ->
+                        Column(Modifier.padding(start = 8.dp)) {
+                            TaskRow(t, onToggle = { toggle(t) }, onClick = { editing = t }, showDate = false)
+                            HorizontalDivider(Modifier.padding(start = 44.dp, end = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            }
+        }
+        if (groups.isEmpty() && filter != TaskFilter.ROUTINE && !(filter != TaskFilter.DONE && routineToday.isNotEmpty())) {
             item {
                 Text(
                     if (filter == TaskFilter.DONE) "Hali bajarilgan vazifa yo'q." else "Bu yerda vazifa yo'q. Yuqoridagi maydonga yozing — masalan: \"ertaga 10:00 hujjatlarni topshirish !\"",
@@ -411,9 +466,14 @@ fun TaskEditDialog(
                         }
                         if (time != null) Pill("Eslatmasiz", false) { time = null }
                     }
-                    SubLabel("Takrorlash")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TaskOps.REPEATS.forEach { (k, label) -> Pill(label, repeat == k) { repeat = k } }
+                }
+                SubLabel("Takrorlash")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TaskOps.REPEATS.forEach { (k, label) ->
+                        Pill(if (k.isEmpty()) label else "↻ $label", repeat == k) {
+                            repeat = k
+                            if (k.isNotEmpty() && date == null) date = LocalDate.now().toString()
+                        }
                     }
                 }
 

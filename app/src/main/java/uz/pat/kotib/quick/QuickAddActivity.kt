@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -67,6 +68,8 @@ import kotlinx.coroutines.withContext
 import uz.pat.kotib.R
 import uz.pat.kotib.data.AppDb
 import uz.pat.kotib.data.Category
+import uz.pat.kotib.data.Debt
+import uz.pat.kotib.data.DebtKind
 import uz.pat.kotib.data.Expense
 import uz.pat.kotib.data.Task
 import uz.pat.kotib.tasks.QuickParse
@@ -91,6 +94,8 @@ class QuickAddActivity : ComponentActivity() {
         const val EXTRA_CATEGORY = "category"
         const val MODE_EXPENSE = "expense"
         const val MODE_TASK = "task"
+        /** Kategoriyalar ichidagi maxsus "Qarz" plitkasi */
+        const val DEBT = "__QARZ__"
 
         fun intent(ctx: Context, mode: String? = null, category: String? = null): Intent =
             Intent(ctx, QuickAddActivity::class.java)
@@ -203,12 +208,17 @@ class QuickAddActivity : ComponentActivity() {
                 Text("Nimaga sarfladingiz?", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Spacer(Modifier.height(10.dp))
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                    CategoryTiles(categories) { category = it.name }
+                    CategoryTiles(categories + Category(DEBT, "🤝", 999)) { category = it.name }
                 }
                 TextButton(onClick = { category = "" }, modifier = Modifier.align(Alignment.End)) {
                     Text("Kategoriyasiz davom etish")
                 }
             }
+            return
+        }
+
+        if (cat == DEBT) {
+            DebtPane(onBack = { category = null }, close = close)
             return
         }
 
@@ -292,6 +302,89 @@ class QuickAddActivity : ComponentActivity() {
         }
     }
 
+    // ======================= Qarz =======================
+
+    @Composable
+    private fun DebtPane(onBack: () -> Unit, close: () -> Unit) {
+        val dao = remember { AppDb.get(applicationContext).dao() }
+        val debts by dao.debts().collectAsState(initial = emptyList())
+        val scope = rememberCoroutineScope()
+        val focusManager = LocalFocusManager.current
+        var kind by remember { mutableStateOf(DebtKind.LENT) }
+        var name by remember { mutableStateOf("") }
+        var amount by remember { mutableStateOf("") }
+        val value = amount.toLongOrNull() ?: 0L
+        val known = debts.sortedByDescending { it.timestamp }.map { it.person.trim() }
+            .distinctBy { it.lowercase() }
+            .filter { name.isBlank() || (it.contains(name.trim(), ignoreCase = true) && !it.equals(name.trim(), true)) }
+            .take(6)
+
+        Column {
+            Surface(onClick = onBack, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text("🤝  Qarz  ✎", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(DebtKind.LENT, DebtKind.BORROWED, DebtKind.GOT_BACK, DebtKind.PAID_BACK).forEach { k ->
+                    Chip(DebtKind.title(k), kind == k) { kind = k }
+                }
+            }
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = { Text(if (kind == DebtKind.LENT || kind == DebtKind.GOT_BACK) "Kimga / kim (ism)" else "Kimdan / kimga (ism)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            if (known.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    known.forEach { n ->
+                        Chip("👤 $n", false) {
+                            name = n
+                            focusManager.clearFocus()
+                        }
+                    }
+                }
+            }
+            Text(
+                if (value > 0) value.grouped() else "0",
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (value > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                textAlign = TextAlign.Center,
+            )
+            Text("so'm", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Keypad(
+                onDigit = { d ->
+                    focusManager.clearFocus()
+                    if (amount.length < 11 && !(amount.isEmpty() && d.startsWith("0"))) amount += d
+                },
+                onBack = { amount = amount.dropLast(1) },
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                enabled = value > 0 && name.isNotBlank(),
+                onClick = {
+                    val person = name.trim()
+                    scope.launch {
+                        withContext(Dispatchers.IO) { dao.insertDebt(Debt(person = person, amount = value, kind = kind)) }
+                        Toast.makeText(applicationContext, "✓ ${DebtKind.title(kind)}: $person · ${value.som()}", Toast.LENGTH_SHORT).show()
+                        close()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) { Text("Saqlash", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+
     @Composable
     private fun CategoryTiles(categories: List<Category>, onPick: (Category) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,7 +402,7 @@ class QuickAddActivity : ComponentActivity() {
                         ) {
                             Text(c.emoji, fontSize = 26.sp)
                             Spacer(Modifier.height(4.dp))
-                            Text(c.name, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+                            Text(if (c.name == DEBT) "Qarz" else c.name, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
                         }
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -364,6 +457,7 @@ class QuickAddActivity : ComponentActivity() {
         var day by remember { mutableStateOf(0) } // 0 bugun, 1 ertaga, -1 sanasiz
         var time by remember { mutableStateOf<String?>(null) }
         var priority by remember { mutableStateOf(0) }
+        var repeat by remember { mutableStateOf("") }
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -371,10 +465,11 @@ class QuickAddActivity : ComponentActivity() {
             if (title.isBlank()) return
             val p = QuickParse.parse(title)
             val today = LocalDate.now()
+            val rep = p.repeat.ifEmpty { repeat }
             val date = p.date ?: when (day) {
                 0 -> today
                 1 -> today.plusDays(1)
-                else -> null
+                else -> if (rep.isNotEmpty()) today else null
             }
             val task = Task(
                 title = p.title.ifBlank { title.trim() },
@@ -382,7 +477,7 @@ class QuickAddActivity : ComponentActivity() {
                 time = p.time ?: time,
                 priority = maxOf(p.priority, priority),
                 project = p.project,
-                repeat = p.repeat,
+                repeat = if (date == null) "" else rep,
             )
             scope.launch {
                 withContext(Dispatchers.IO) { TaskOps.save(applicationContext, task) }
@@ -405,10 +500,29 @@ class QuickAddActivity : ComponentActivity() {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("Bugun", day == 0) { day = 0 }
                 Chip("Ertaga", day == 1) { day = 1 }
-                Chip("Sanasiz", day == -1) { day = -1 }
+                Chip("Sanasiz", day == -1) {
+                    day = -1
+                    repeat = ""
+                }
                 Chip(if (time != null) "🕒 $time" else "🕒 Vaqt", time != null) {
                     val now = java.time.LocalTime.now()
                     TimePickerDialog(this@QuickAddActivity, { _, h, m -> time = T.hm(h, m) }, now.hour + 1, 0, true).show()
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("Bir martalik", repeat == "") { repeat = "" }
+                Chip("↻ Har kuni", repeat == "DAILY") {
+                    repeat = "DAILY"
+                    if (day == -1) day = 0
+                }
+                Chip("↻ Ish kunlari", repeat == "WORKDAYS") {
+                    repeat = "WORKDAYS"
+                    if (day == -1) day = 0
+                }
+                Chip("↻ Har hafta", repeat == "WEEKLY") {
+                    repeat = "WEEKLY"
+                    if (day == -1) day = 0
                 }
             }
             Spacer(Modifier.height(8.dp))

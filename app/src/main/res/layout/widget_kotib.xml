@@ -5,59 +5,33 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="12dp">
 
-    <!-- Sarlavha -->
+    <!-- Sarlavha: logo, bugungi sarf, budilnik -->
     <LinearLayout
+        android:id="@+id/w_sums"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:src="@drawable/ic_logo" />
-
-        <TextView
-            android:id="@+id/w_date"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:maxLines="1"
-            android:text="Kotib"
-            android:textColor="@color/w_text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/w_alarm"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="⏰ —"
-            android:textColor="@color/w_muted"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <!-- Summalar -->
-    <LinearLayout
-        android:id="@+id/w_sums"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="bottom"
-        android:orientation="horizontal">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/w_date"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:text="Bugun sarflandi"
                 android:textColor="@color/w_muted"
                 android:textSize="11sp" />
@@ -69,43 +43,27 @@
                 android:maxLines="1"
                 android:text="0 so'm"
                 android:textColor="@color/w_text"
-                android:textSize="22sp"
+                android:textSize="20sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/w_alarm"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="end"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/w_month_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Shu oy"
-                android:textColor="@color/w_muted"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/w_month"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:text="0"
-                android:textColor="@color/w_text"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:layout_gravity="top"
+            android:text="⏰ —"
+            android:textColor="@color/w_muted"
+            android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- Tez harajat: eng ko'p ishlatilgan kategoriyalar -->
+    <!-- Tez harajat: Oziq-ovqat, Yo'l haqqi, Restoran, Game club, + -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="10dp"
         android:layout_weight="1"
-        android:minHeight="44dp"
+        android:minHeight="46dp"
         android:orientation="horizontal">
 
         <TextView
@@ -182,41 +140,43 @@
             android:gravity="center"
             android:text="＋"
             android:textColor="#FFFFFF"
-            android:textSize="22sp"
+            android:textSize="24sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <!-- Vazifalar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:gravity="center_vertical"
+        android:layout_height="46dp"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/w_tasks"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
+            android:background="@drawable/widget_chip"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:gravity="center_vertical"
+            android:maxLines="2"
+            android:paddingStart="12dp"
+            android:paddingEnd="8dp"
             android:text="Bugun vazifa yo'q"
-            android:textColor="@color/w_muted"
+            android:textColor="@color/w_text"
             android:textSize="12sp" />
 
         <TextView
             android:id="@+id/w_add_task"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_chip"
-            android:paddingStart="12dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="5dp"
-            android:text="✓ Vazifa"
-            android:textColor="@color/w_accent"
-            android:textSize="12sp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_task"
+            android:gravity="center"
+            android:text="✓  Vazifa qo'shish"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

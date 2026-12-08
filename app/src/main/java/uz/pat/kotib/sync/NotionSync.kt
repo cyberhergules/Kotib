@@ -337,6 +337,10 @@ object NotionSync {
 
 class NotionWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
+        try {
+            uz.pat.kotib.tasks.TaskOps.rollRoutines(applicationContext)
+        } catch (_: Exception) {
+        }
         val msg = NotionSync.syncNow(applicationContext)
         return if (msg.startsWith("✗") && runAttemptCount < 3) Result.retry() else Result.success()
     }

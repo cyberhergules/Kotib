@@ -54,6 +54,37 @@ object TaskOps {
         KotibWidget.refresh(ctx)
     }
 
+    /** Har kuni / ish kunlari takrorlanadigan vazifa (kundalik odat) */
+    fun isRoutine(t: Task): Boolean = t.repeat == "DAILY" || t.repeat == "WORKDAYS"
+
+    /**
+     * Kecha bajarilmay qolgan har kungi vazifalar "muddati o'tgan" bo'lib to'planmaydi —
+     * bugungi (ish kunlari uchun — navbatdagi ish) kunga ko'chadi.
+     */
+    suspend fun rollRoutines(ctx: Context) {
+        val dao = AppDb.get(ctx).dao()
+        val today = LocalDate.now()
+        val stale = dao.staleRoutines(today.toString())
+        if (stale.isEmpty()) return
+        val cal = if (stale.any { it.repeat == "WORKDAYS" }) WorkCal.load(ctx) else null
+        val now = System.currentTimeMillis()
+        for (t in stale) {
+            var d = today
+            if (t.repeat == "WORKDAYS" && cal != null) {
+                var guard = 0
+                while (cal.isOff(d) && guard < 60) {
+                    d = d.plusDays(1)
+                    guard++
+                }
+            }
+            val moved = t.copy(date = d.toString(), updatedAt = now)
+            dao.upsertTask(moved)
+            TaskReminders.schedule(ctx, moved)
+        }
+        uz.pat.kotib.sync.NotionSync.schedule(ctx)
+        KotibWidget.refresh(ctx)
+    }
+
     /** Takrorlanadigan vazifaning keyingisini yaratadi (Notion'dan "bajarildi" kelganda ham) */
     suspend fun spawnNext(ctx: Context, t: Task) {
         val d = t.date ?: return

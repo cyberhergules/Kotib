@@ -16,7 +16,6 @@ import uz.pat.kotib.alarm.AlarmScheduler
 import uz.pat.kotib.data.AppDb
 import uz.pat.kotib.quick.QuickAddActivity
 import uz.pat.kotib.util.T
-import uz.pat.kotib.util.grouped
 import uz.pat.kotib.util.som
 import java.time.LocalDate
 
@@ -33,6 +32,8 @@ class KotibWidget : AppWidgetProvider() {
 
     companion object {
         private val CHIP_IDS = intArrayOf(R.id.w_c1, R.id.w_c2, R.id.w_c3, R.id.w_c4)
+        private val PREFERRED = listOf("Oziq-ovqat", "Yo'l haqqi", "Kafe/restoran", "Game club")
+        private val SHORT = mapOf("Kafe/restoran" to "Restoran", "Uy-joy va kommunal" to "Kommunal", "Aloqa va internet" to "Aloqa")
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         fun refresh(ctx: Context, onDone: (() -> Unit)? = null) {
@@ -55,28 +56,26 @@ class KotibWidget : AppWidgetProvider() {
             val dao = AppDb.get(app).dao()
             val todayDate = LocalDate.now()
             val today = dao.sumExpenses(T.dayStart(), T.dayEnd())
-            val month = dao.sumExpenses(T.monthStart(), T.monthEnd())
             val dueTasks = dao.dueTaskCount(todayDate.toString())
             val alarm = AlarmScheduler.nextAlarmText(app)
 
-            // Kategoriya tugmalari: oxirgi 60 kunda eng ko'p ishlatilganlar, yetmasa — ro'yxat boshidagilar
+            // Doimiy tugmalar: Oziq-ovqat, Yo'l haqqi, Restoran, Game club (o'chirilgan bo'lsa — eng ko'p ishlatilgani)
             val all = dao.categoriesNow()
-            val top = dao.topCategories(T.dayStart(todayDate.minusDays(60)), 4).toMutableList()
-            for (c in all) {
+            val names = all.map { it.name }.toSet()
+            val top = PREFERRED.filter { it in names }.toMutableList()
+            for (n in dao.topCategories(T.dayStart(todayDate.minusDays(60)), 6) + all.map { it.name }) {
                 if (top.size >= 4) break
-                if (c.name !in top) top.add(c.name)
+                if (n !in top) top.add(n)
             }
 
             val v = RemoteViews(app.packageName, R.layout.widget_kotib)
             v.setTextViewText(
                 R.id.w_date,
-                "${T.weekdaysShort[todayDate.dayOfWeek.value - 1]}, ${todayDate.dayOfMonth} ${T.months[todayDate.monthValue - 1].lowercase()}",
+                "Bugun sarflandi · ${T.weekdaysShort[todayDate.dayOfWeek.value - 1]}, ${todayDate.dayOfMonth} ${T.months[todayDate.monthValue - 1].lowercase()}",
             )
             v.setTextViewText(R.id.w_today, today.som())
-            v.setTextViewText(R.id.w_month_label, T.months[todayDate.monthValue - 1])
-            v.setTextViewText(R.id.w_month, month.grouped())
             v.setTextViewText(R.id.w_alarm, "⏰ " + (alarm ?: "—"))
-            v.setTextViewText(R.id.w_tasks, if (dueTasks > 0) "✓ Bugun $dueTasks ta vazifa" else "Bugun vazifa yo'q")
+            v.setTextViewText(R.id.w_tasks, if (dueTasks > 0) "Bugun: $dueTasks ta vazifa" else "Bugun vazifa yo'q")
 
             CHIP_IDS.forEachIndexed { i, id ->
                 val name = top.getOrNull(i)
@@ -85,7 +84,7 @@ class KotibWidget : AppWidgetProvider() {
                 } else {
                     val emoji = all.firstOrNull { it.name == name }?.emoji ?: "📦"
                     v.setViewVisibility(id, android.view.View.VISIBLE)
-                    v.setTextViewText(id, "$emoji\n$name")
+                    v.setTextViewText(id, "$emoji\n${SHORT[name] ?: name}")
                     v.setOnClickPendingIntent(
                         id,
                         PendingIntent.getActivity(app, 910 + i, QuickAddActivity.intent(app, QuickAddActivity.MODE_EXPENSE, name), FLAGS),

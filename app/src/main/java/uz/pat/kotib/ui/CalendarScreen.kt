@@ -17,17 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,7 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -385,6 +387,66 @@ private fun setMark(scope: kotlinx.coroutines.CoroutineScope, ctx: android.conte
     }
 }
 
+/** "1800" → "18:00", "930" → "09:30", "9" → "09:00", "18:30" → "18:30"; noto'g'ri bo'lsa null */
+fun parseHm(raw: String): String? {
+    val t = raw.trim()
+    if (t.isEmpty()) return null
+    val (h, m) = if (t.contains(':')) {
+        val p = t.split(':')
+        (p[0].toIntOrNull() ?: return null) to (p.getOrNull(1)?.ifEmpty { "0" }?.toIntOrNull() ?: return null)
+    } else {
+        val d = t.filter { it.isDigit() }
+        when (d.length) {
+            1, 2 -> (d.toIntOrNull() ?: return null) to 0
+            3 -> d.substring(0, 1).toInt() to d.substring(1).toInt()
+            4 -> d.substring(0, 2).toInt() to d.substring(2).toInt()
+            else -> return null
+        }
+    }
+    if (h !in 0..24 || m !in 0..59 || (h == 24 && m > 0)) return null
+    return T.hm(h % 24, m)
+}
+
+/** Klaviaturadan vaqt: faqat raqam; 4 ta raqam terilsa "18:00" ko'rinishiga keladi */
+@Composable
+private fun HmField(
+    label: String,
+    hint: String,
+    value: TextFieldValue,
+    onChange: (TextFieldValue) -> Unit,
+    modifier: Modifier,
+    imeAction: ImeAction,
+    onIme: () -> Unit,
+) {
+    val parsed = parseHm(value.text)
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v ->
+            val digits = v.text.filter { it.isDigit() }.take(4)
+            val txt = if (digits.length == 4) digits.substring(0, 2) + ":" + digits.substring(2) else digits
+            onChange(TextFieldValue(txt, TextRange(txt.length)))
+        },
+        label = { Text(label) },
+        placeholder = { Text(hint) },
+        singleLine = true,
+        isError = value.text.isNotEmpty() && parsed == null,
+        supportingText = {
+            Text(
+                when {
+                    value.text.isEmpty() -> " "
+                    parsed == null -> "noto'g'ri"
+                    else -> "= " + WorkReport.short(parsed)
+                },
+                fontSize = 11.sp,
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+        keyboardActions = KeyboardActions(onNext = { onIme() }, onDone = { onIme() }),
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+        modifier = modifier,
+    )
+}
+
 @Composable
 private fun WorkDayDialog(
     date: LocalDate,
@@ -398,28 +460,31 @@ private fun WorkDayDialog(
     onSave: (WorkDay) -> Unit,
     onDelete: () -> Unit,
 ) {
-    // Yangi yozuv: dam kunida — to'liq kun, ish kunida — soatbay (vaqtlar so'raladi)
+    // Dam kunida — to'liq kun belgilangan; ish kunida — boshlanish/tugashni terasiz
     var full by remember { mutableStateOf(existing?.fullDay ?: isOffDay) }
-    var hourly by remember { mutableStateOf(existing?.let { it.startTime != null } ?: !isOffDay) }
-    var start by remember { mutableStateOf(existing?.startTime) }
-    var end by remember { mutableStateOf(existing?.endTime) }
+    var startF by remember { mutableStateOf(TextFieldValue(existing?.startTime ?: "")) }
+    var endF by remember { mutableStateOf(TextFieldValue(existing?.endTime ?: "")) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
-    // 0 — so'ralmayapti, 1 — "nechidan", 2 — "nechigacha"
-    var asking by remember { mutableStateOf(0) }
+    val startFocus = remember { FocusRequester() }
+    val endFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) { if (existing == null && !isOffDay) startFocus.requestFocus() }
 
-    LaunchedEffect(Unit) { if (existing == null && hourly) asking = 1 }
-
+    val start = parseHm(startF.text)
+    val end = parseHm(endF.text)
+    val anyTyped = startF.text.isNotEmpty() || endF.text.isNotEmpty()
+    val hourlyOk = start != null && end != null && WorkReport.hoursBetween(start, end) > 0
+    val hourlyHours = if (hourlyOk) WorkReport.hoursBetween(start, end) else 0.0
     val fullHours = WorkReport.hoursBetween(workStart, workEnd)
-    val hourlyHours = if (hourly) WorkReport.hoursBetween(start, end) else 0.0
     val h = (if (full) fullHours else 0.0) + hourlyHours
     val amount = if (rate > 0) (h * rate * multiplier).toLong() else 0L
-    val hourlyReady = !hourly || (start != null && end != null && hourlyHours > 0)
+    val valid = h > 0 && (!anyTyped || hourlyOk)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Qo'shimcha ish · ${T.dayTitle(date)}") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { full = !full }) {
                     Checkbox(checked = full, onCheckedChange = { full = it })
                     Column {
@@ -427,44 +492,32 @@ private fun WorkDayDialog(
                         Text("${WorkReport.short(workStart)} до ${WorkReport.short(workEnd)} · ${fmtHours(fullHours)} soat", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        hourly = !hourly
-                        if (hourly && (start == null || end == null)) asking = 1
+                Text("По часу", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HmField(
+                        "Boshlanish", "18:00", startF, { startF = it },
+                        Modifier.weight(1f).focusRequester(startFocus), ImeAction.Next,
+                    ) { endFocus.requestFocus() }
+                    HmField(
+                        "Tugash", "21:00", endF, { endF = it },
+                        Modifier.weight(1f).focusRequester(endFocus), ImeAction.Done,
+                    ) { focusManager.clearFocus() }
+                }
+                Text(
+                    when {
+                        hourlyOk -> "${fmtHours(hourlyHours)} soat" + (if (end!! < start!!) " · tugashi ertasi kuni" else "")
+                        else -> "Masalan: 1800 va 2100 deb tering. Bo'sh qoldirsangiz — faqat to'liq kun."
                     },
-                ) {
-                    Checkbox(checked = hourly, onCheckedChange = {
-                        hourly = it
-                        if (it && (start == null || end == null)) asking = 1
-                    })
-                    Text("По часу", fontWeight = FontWeight.SemiBold)
-                }
-                if (hourly) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TimeBox("Soat nechidan", start, Modifier.weight(1f)) { asking = 1 }
-                        TimeBox("Soat nechigacha", end, Modifier.weight(1f)) { asking = if (start == null) 1 else 2 }
-                    }
-                    if (start != null && end != null) {
-                        val nextDay = end!! < start!!
-                        Text(
-                            "${fmtHours(hourlyHours)} soat" + (if (nextDay) " · tugashi ertasi kuni" else ""),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 14.dp, top = 4.dp),
-                        )
-                    }
-                }
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Izoh (faqat o'zingiz uchun)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 Text(
                     "Jami: ${fmtHours(h)} soat" + (if (amount > 0) " · sizga ${amount.som()} (${fmtMult(multiplier)})" else ""),
@@ -475,7 +528,7 @@ private fun WorkDayDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = h > 0 && hourlyReady, onClick = {
+            TextButton(enabled = valid, onClick = {
                 onSave(
                     WorkDay(
                         date = date.toString(),
@@ -483,8 +536,8 @@ private fun WorkDayDialog(
                         amount = amount,
                         note = note.trim(),
                         fullDay = full,
-                        startTime = if (hourly) start else null,
-                        endTime = if (hourly) end else null,
+                        startTime = if (hourlyOk) start else null,
+                        endTime = if (hourlyOk) end else null,
                     ),
                 )
             }) { Text("Saqlash") }
@@ -494,106 +547,6 @@ private fun WorkDayDialog(
                 if (existing != null) TextButton(onClick = onDelete) { Text("O'chirish", color = ExpenseRed) }
                 TextButton(onClick = onDismiss) { Text("Bekor") }
             }
-        },
-    )
-
-    when (asking) {
-        1 -> AskTimeDialog(
-            title = "Soat nechidan boshladingiz?",
-            subtitle = T.dayTitle(date),
-            initial = start ?: workEnd,
-            confirm = "Keyingi",
-            onBack = null,
-            onDismiss = { asking = 0 },
-            onPick = {
-                start = it
-                asking = 2
-            },
-        )
-        2 -> AskTimeDialog(
-            title = "Soat nechigacha ishladingiz?",
-            subtitle = "Boshlanish: ${WorkReport.short(start ?: workEnd)}",
-            initial = end ?: plusHours(start ?: workEnd, 3),
-            confirm = "Tayyor",
-            onBack = { asking = 1 },
-            onDismiss = { asking = 0 },
-            onPick = {
-                end = it
-                hourly = true
-                asking = 0
-            },
-        )
-    }
-}
-
-private fun plusHours(hm: String, h: Int): String {
-    val p = hm.split(":")
-    val hh = ((p[0].toIntOrNull() ?: 18) + h) % 24
-    return T.hm(hh, p.getOrNull(1)?.toIntOrNull() ?: 0)
-}
-
-@Composable
-private fun TimeBox(label: String, value: String?, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier,
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                value?.let { WorkReport.short(it) } ?: "tanlang",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (value == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AskTimeDialog(
-    title: String,
-    subtitle: String,
-    initial: String,
-    confirm: String,
-    onBack: (() -> Unit)?,
-    onDismiss: () -> Unit,
-    onPick: (String) -> Unit,
-) {
-    val p = initial.split(":")
-    // har bir so'rov uchun alohida holat (key — sarlavha)
-    val state = androidx.compose.runtime.key(title) {
-        rememberTimePickerState(
-            initialHour = p[0].toIntOrNull() ?: 18,
-            initialMinute = p.getOrNull(1)?.toIntOrNull() ?: 0,
-            is24Hour = true,
-        )
-    }
-    var keyboard by remember(title) { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(title)
-                Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                if (keyboard) TimeInput(state = state) else TimePicker(state = state)
-                TextButton(onClick = { keyboard = !keyboard }) {
-                    Text(if (keyboard) "Soat siferblatida tanlash" else "Klaviatura bilan yozish")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onPick(T.hm(state.hour, state.minute)) }) { Text(confirm) }
-        },
-        dismissButton = {
-            TextButton(onClick = { onBack?.invoke() ?: onDismiss() }) { Text(if (onBack != null) "Orqaga" else "Bekor") }
         },
     )
 }

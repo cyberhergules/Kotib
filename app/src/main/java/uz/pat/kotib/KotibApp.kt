@@ -42,6 +42,7 @@ object Startup {
                 AlarmScheduler.scheduleAll(app)
                 GeoManager.registerAll(app)
                 RecScheduler.schedule(app)
+                uz.pat.kotib.tasks.TaskOps.rollRoutines(app)
                 TaskReminders.scheduleAll(app)
                 if (AppDb.get(app).dao().limitsNow().isNotEmpty()) UsageCalc.start(app)
             } catch (_: Exception) {
