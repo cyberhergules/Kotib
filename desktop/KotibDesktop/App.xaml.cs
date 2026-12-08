@@ -35,9 +35,15 @@ namespace KotibDesktop
             if (!first)
             {
                 // Dastur allaqachon ishlayapti — o'sha nusxaning oynasini ochamiz
+                var ack = new EventWaitHandle(false, EventResetMode.AutoReset, "KotibPanel_Ack");
                 wake.Set();
-                Shutdown();
-                return;
+                if (ack.WaitOne(2500))
+                {
+                    Shutdown();
+                    return;
+                }
+                // Javob bermadi — bu eski versiya: uni yopib, o'rniga ishga tushamiz
+                ReplaceOldInstance();
             }
 
             DispatcherUnhandledException += (s, a) => { Log.Write("XATO: " + a.Exception); a.Handled = true; };
@@ -51,7 +57,12 @@ namespace KotibDesktop
             panel = new PanelWindow(store, OpenMain);
             var waker = new Thread(() =>
             {
-                while (wake.WaitOne()) Dispatcher.BeginInvoke(new Action(() => OpenMain(null)));
+                var ack = new EventWaitHandle(false, EventResetMode.AutoReset, "KotibPanel_Ack");
+                while (wake.WaitOne())
+                {
+                    ack.Set();
+                    Dispatcher.BeginInvoke(new Action(() => OpenMain(null)));
+                }
             }) { IsBackground = true };
             waker.Start();
 
@@ -212,6 +223,26 @@ namespace KotibDesktop
             win.Show();
             win.Activate();
             box.Focus();
+        }
+
+        /// <summary>Eski versiyadagi KotibPanel jarayonini yopadi (yangilashda)</summary>
+        private void ReplaceOldInstance()
+        {
+            int me = Environment.ProcessId;
+            foreach (var p in System.Diagnostics.Process.GetProcesses())
+            {
+                try
+                {
+                    if (p.Id != me && p.ProcessName.StartsWith("KotibPanel", StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.Kill();
+                        p.WaitForExit(3000);
+                    }
+                }
+                catch { }
+            }
+            try { single.WaitOne(3000); }
+            catch (AbandonedMutexException) { }
         }
 
         private void OpenMain(string page)
