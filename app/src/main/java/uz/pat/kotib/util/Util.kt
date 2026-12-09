@@ -131,6 +131,11 @@ class Prefs(context: Context) {
         get() = sp.getString("notionLastResult", "") ?: ""
         set(v) = sp.edit().putString("notionLastResult", v).apply()
 
+    /** "Fayllar" ustuni qo'shilgan vazifalar bazasi */
+    var notionFilesPropDb: String
+        get() = sp.getString("notionFilesPropDb", "") ?: ""
+        set(v) = sp.edit().putString("notionFilesPropDb", v).apply()
+
     /** O'chirilgan vazifalarning Notion sahifalari (arxivlash navbati) */
     var notionArchiveQueue: Set<String>
         get() = sp.getStringSet("notionArchive", emptySet()) ?: emptySet()

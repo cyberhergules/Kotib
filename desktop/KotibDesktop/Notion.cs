@@ -22,6 +22,8 @@ namespace KotibDesktop
         public string Tag = "";
         public string Repeat = "";
         public string Note = "";
+        /// <summary>Telefondan biriktirilgan rasm, video, ovoz (Notion "Fayllar" ustuni)</summary>
+        public List<(string Name, string Url)> Files = new List<(string, string)>();
     }
 
     public class HabitItem
@@ -295,6 +297,14 @@ namespace KotibDesktop
                 {
                     t.Date = when.Value.Date;
                     if (hasTime) t.Time = when.Value.ToString("HH:mm", Inv);
+                }
+                if (p?["Fayllar"]?["files"] is JsonArray files)
+                {
+                    foreach (var f in files)
+                    {
+                        string url = f?["file"]?["url"]?.GetValue<string>() ?? f?["external"]?["url"]?.GetValue<string>();
+                        if (!string.IsNullOrEmpty(url)) t.Files.Add((f?["name"]?.GetValue<string>() ?? "fayl", url));
+                    }
                 }
                 if (!string.IsNullOrWhiteSpace(t.Title)) result.Add(t);
             }

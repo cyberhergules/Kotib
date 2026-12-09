@@ -199,6 +199,60 @@ object NotionSync {
 
     private val mutex = Mutex()
 
+    // ---------------- Vazifa fayllari ----------------
+
+    /** Shu sinxronlashda Notion qabul qiladigan eng katta fayl (bepul rejada 5 MB) */
+    private var fileLimit: Long? = null
+
+    private fun fileLimit(token: String): Long {
+        fileLimit?.let { return it }
+        val fromApi = try {
+            call(token, "GET", "/users/me").optJSONObject("bot")?.optJSONObject("workspace_limits")
+                ?.optLong("max_file_upload_size_in_bytes", 0L) ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+        val limit = (if (fromApi > 0) fromApi else 5L * 1024 * 1024).coerceAtMost(20L * 1024 * 1024)
+        fileLimit = limit
+        return limit
+    }
+
+    /** Vazifalar bazasida "Fayllar" ustuni bo'lmasa — qo'shadi */
+    private fun ensureFilesProp(prefs: Prefs, token: String, db: String) {
+        if (prefs.notionFilesPropDb == db) return
+        call(
+            token, "PATCH", "/databases/$db",
+            JSONObject().put("properties", JSONObject().put("Fayllar", JSONObject().put("files", JSONObject()))),
+        )
+        prefs.notionFilesPropDb = db
+    }
+
+    /** Notion fayl qabul qilmadi (hajm, tur) — bu faylni o'tkazib yuboramiz; tarmoq xatosi bo'lsa keyinroq qayta urinamiz */
+    private fun rejected(e: IOException) = Regex("^Notion (fayl )?(400|413|415)").containsMatchIn(e.message.orEmpty())
+
+    private fun pushTaskFiles(prefs: Prefs, token: String, db: String, nid: String, t: Task) {
+        ensureFilesProp(prefs, token, db)
+        val arr = JSONArray()
+        for (path in uz.pat.kotib.tasks.TaskFiles.list(t.files)) {
+            val f = java.io.File(path)
+            if (!f.exists()) continue
+            val limit = fileLimit(token)
+            val bytes = when {
+                uz.pat.kotib.tasks.TaskFiles.kind(path) == uz.pat.kotib.tasks.TaskFiles.Kind.IMAGE -> DataSync.compress(path)
+                f.length() <= limit -> f.readBytes()
+                else -> null // katta video — faqat telefonda qoladi
+            }
+            if (bytes == null || bytes.size > limit) continue
+            try {
+                val id = DataSync.uploadBytes(token, f.name, uz.pat.kotib.tasks.TaskFiles.mime(path), bytes)
+                arr.put(JSONObject().put("type", "file_upload").put("name", f.name).put("file_upload", JSONObject().put("id", id)))
+            } catch (e: IOException) {
+                if (!rejected(e)) throw e
+            }
+        }
+        call(token, "PATCH", "/pages/$nid", JSONObject().put("properties", JSONObject().put("Fayllar", JSONObject().put("files", arr))))
+    }
+
     /** Natija matni (Sozlamalarda ko'rsatiladi) */
     suspend fun syncNow(ctx: Context): String = mutex.withLock { syncInner(ctx) }
 
@@ -226,14 +280,18 @@ object NotionSync {
             if (archive.isNotEmpty()) prefs.notionArchiveQueue = emptySet()
 
             // 2) Telefondagi o'zgarishlarni yuborish
+            fileLimit = null
             for (t in dao.dirtyTasks(lastSync)) {
-                val nid = t.notionId
+                var nid = t.notionId
+                var created = false
                 if (nid == null) {
                     val body = JSONObject()
                         .put("parent", JSONObject().put("database_id", tasksDb))
                         .put("properties", props(t))
                     val r = call(token, "POST", "/pages", body)
-                    dao.setNotionId(t.id, r.getString("id").replace("-", ""))
+                    nid = r.getString("id").replace("-", "")
+                    dao.setNotionId(t.id, nid)
+                    created = true
                 } else {
                     try {
                         call(token, "PATCH", "/pages/$nid", JSONObject().put("properties", props(t)))
@@ -241,11 +299,18 @@ object NotionSync {
                         // Notion'da o'chirilgan bo'lsa — qayta yaratamiz
                         if (e.message?.contains("404") == true || e.message?.contains("archived", true) == true) {
                             val r = call(token, "POST", "/pages", JSONObject().put("parent", JSONObject().put("database_id", tasksDb)).put("properties", props(t)))
-                            dao.setNotionId(t.id, r.getString("id").replace("-", ""))
+                            nid = r.getString("id").replace("-", "")
+                            dao.setNotionId(t.id, nid)
+                            created = true
                         } else {
                             throw e
                         }
                     }
+                }
+                // Rasm, video, ovoz — kompyuterda ko'rinishi uchun
+                if (t.files != t.filesSynced || (created && t.files.isNotBlank())) {
+                    pushTaskFiles(prefs, token, tasksDb, requireNotNull(nid), t)
+                    dao.setTaskFilesSynced(t.id, t.files)
                 }
                 pushed++
             }
@@ -286,6 +351,7 @@ object NotionSync {
                 if (nid !in remoteIds && t.updatedAt <= lastSync) {
                     TaskReminders.cancel(ctx, t.id)
                     dao.deleteTask(t)
+                    uz.pat.kotib.tasks.TaskFiles.cleanup(ctx, uz.pat.kotib.tasks.TaskFiles.list(t.files))
                 }
             }
 

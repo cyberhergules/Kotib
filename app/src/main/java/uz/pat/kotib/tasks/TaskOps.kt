@@ -19,14 +19,19 @@ object TaskOps {
     suspend fun save(ctx: Context, task: Task): Long {
         val dao = AppDb.get(ctx).dao()
         // "Har kuni" / "Ish kunlari" — oddiy vazifa emas, har kuni belgilanadigan odat
+        val oldFiles = if (task.id != 0L) dao.task(task.id)?.fileList().orEmpty() else emptyList()
         if (HabitOps.isRoutineRepeat(task.repeat)) {
             HabitOps.fromTask(ctx, task)
             if (task.id != 0L) delete(ctx, task)
+            // Har kungi odatga fayl biriktirilmaydi
+            TaskFiles.cleanup(ctx, oldFiles + task.fileList())
             return 0L
         }
         val t = task.copy(updatedAt = System.currentTimeMillis())
         val id = dao.upsertTask(t)
         val real = if (t.id == 0L) t.copy(id = id) else t
+        // Oynada olib tashlangan fayllar
+        TaskFiles.cleanup(ctx, oldFiles - t.fileList().toSet())
         uz.pat.kotib.sync.NotionSync.schedule(ctx)
         TaskReminders.schedule(ctx, real)
         KotibWidget.refresh(ctx)
@@ -56,7 +61,10 @@ object TaskOps {
             uz.pat.kotib.sync.NotionSync.schedule(ctx)
         }
         TaskReminders.cancel(ctx, t.id)
-        AppDb.get(ctx).dao().deleteTask(t)
+        val dao = AppDb.get(ctx).dao()
+        val files = (dao.task(t.id)?.fileList().orEmpty() + t.fileList()).distinct()
+        dao.deleteTask(t)
+        TaskFiles.cleanup(ctx, files)
         KotibWidget.refresh(ctx)
     }
 
@@ -96,7 +104,7 @@ object TaskOps {
         val d = t.date ?: return
         if (t.repeat.isEmpty() || HabitOps.isRoutineRepeat(t.repeat)) return
         val next = nextDate(ctx, LocalDate.parse(d), t.repeat)
-        save(ctx, t.copy(id = 0, date = next.toString(), done = false, notionId = null, createdAt = System.currentTimeMillis()))
+        save(ctx, t.copy(id = 0, date = next.toString(), done = false, notionId = null, filesSynced = "", createdAt = System.currentTimeMillis()))
     }
 
     private suspend fun nextDate(ctx: Context, from: LocalDate, repeat: String): LocalDate {

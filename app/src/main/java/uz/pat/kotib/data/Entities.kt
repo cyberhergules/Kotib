@@ -184,6 +184,10 @@ data class Task(
     @ColumnInfo(defaultValue = "''") val repeat: String = "",
     /** Oxirgi o'zgarish vaqti (Notion sinxronlash uchun) */
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    /** Biriktirilgan rasm/video/ovoz fayllari (ilova papkasida), har biri yangi qatorda */
+    @ColumnInfo(defaultValue = "''") val files: String = "",
+    /** Notion'ga yuklangan fayllar ro'yxati (files bilan bir xil bo'lsa — qayta yuklanmaydi) */
+    @ColumnInfo(defaultValue = "''") val filesSynced: String = "",
 )
 
 /** Kunni qo'lda belgilash: type = OFF (dam) yoki WORK (ish kuni) */

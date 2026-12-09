@@ -219,7 +219,7 @@ interface KotibDao {
     @Query("UPDATE tasks SET done = :done, updatedAt = :ts WHERE id = :id")
     suspend fun setTaskDone(id: Long, done: Boolean, ts: Long = System.currentTimeMillis())
 
-    @Query("SELECT * FROM tasks WHERE updatedAt > :since")
+    @Query("SELECT * FROM tasks WHERE updatedAt > :since OR files != filesSynced")
     suspend fun dirtyTasks(since: Long): List<Task>
 
     @Query("SELECT * FROM tasks WHERE notionId = :nid LIMIT 1")
@@ -230,6 +230,13 @@ interface KotibDao {
 
     @Query("UPDATE tasks SET notionId = :nid WHERE id = :id")
     suspend fun setNotionId(id: Long, nid: String)
+
+    /** Fayl hali biror vazifaga biriktirilganmi */
+    @Query("SELECT COUNT(*) FROM tasks WHERE files LIKE '%' || :path || '%'")
+    suspend fun tasksUsingFile(path: String): Int
+
+    @Query("UPDATE tasks SET filesSynced = :files WHERE id = :id")
+    suspend fun setTaskFilesSynced(id: Long, files: String)
 
     // ---------- Dam olish / ish kunlari belgilari ----------
     @Query("SELECT * FROM day_marks")

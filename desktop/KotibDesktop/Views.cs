@@ -31,6 +31,7 @@ namespace KotibDesktop
             if (!string.IsNullOrEmpty(t.Tag)) parts.Add("#" + t.Tag);
             if (t.Repeat == "WEEKLY") parts.Add("↻ har hafta");
             if (t.Repeat == "MONTHLY") parts.Add("↻ har oy");
+            if (t.Files.Count > 0) parts.Add("📎 " + t.Files.Count);
             return string.Join(" · ", parts);
         }
 

@@ -139,6 +139,7 @@ fun TaskRow(t: Task, onToggle: () -> Unit, onClick: () -> Unit, showDate: Boolea
             val meta = listOfNotNull(
                 if (showDate) TaskOps.dateLabel(t.date, t.time).ifBlank { null } else t.time,
                 TaskOps.repeatLabel(t.repeat).ifBlank { null }?.let { "↻ $it" },
+                attachmentSummary(uz.pat.kotib.tasks.TaskFiles.list(t.files)),
                 t.note.ifBlank { null },
             ).joinToString(" · ")
             if (meta.isNotEmpty()) {
@@ -501,14 +502,34 @@ fun TaskEditDialog(
     var project by remember { mutableStateOf(initial.project) }
     var repeat by remember { mutableStateOf(initial.repeat) }
     val tags = (listOf("Ish", "Shaxsiy", "Oila") + knownProjects).distinct()
+    // Biriktirmalar: rasm, video, ovoz
+    var files by remember { mutableStateOf(uz.pat.kotib.tasks.TaskFiles.list(initial.files)) }
+    val added = remember { mutableListOf<String>() }
+    var recording by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    /** Saqlamasdan yopilsa — shu oynada qo'shilgan fayllar o'chiriladi */
+    fun cancel(then: () -> Unit) {
+        val drop = added.toList()
+        added.clear()
+        if (drop.isNotEmpty()) {
+            val app = ctx.applicationContext
+            scope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { uz.pat.kotib.tasks.TaskFiles.cleanup(app, drop) }
+        }
+        then()
+    }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!recording) cancel(onDismiss) },
         title = { Text(if (initial.id == 0L) "Yangi vazifa" else "Vazifa") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(title, { title = it }, label = { Text("Nima qilish kerak?") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("Izoh") }, modifier = Modifier.fillMaxWidth())
+
+                if (!HabitOps.isRoutineRepeat(repeat)) {
+                    SubLabel("Qo'shimcha: rasm, video, ovoz")
+                    AttachmentEditor(files = files, onFiles = { files = it }, added = added, onRecording = { recording = it })
+                }
 
                 SubLabel("Muddat")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -584,7 +605,8 @@ fun TaskEditDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = {
+            TextButton(enabled = title.isNotBlank() && !recording, onClick = {
+                added.clear() // endi vazifaga tegishli
                 onSave(
                     initial.copy(
                         title = title.trim(),
@@ -594,14 +616,15 @@ fun TaskEditDialog(
                         priority = priority,
                         project = project.trim(),
                         repeat = if (date == null) "" else repeat,
+                        files = uz.pat.kotib.tasks.TaskFiles.join(files),
                     ),
                 )
             }) { Text("Saqlash") }
         },
         dismissButton = {
             Row {
-                if (initial.id != 0L) TextButton(onClick = onDelete) { Text("O'chirish", color = ExpenseRed) }
-                TextButton(onClick = onDismiss) { Text("Bekor") }
+                if (initial.id != 0L) TextButton(enabled = !recording, onClick = { cancel(onDelete) }) { Text("O'chirish", color = ExpenseRed) }
+                TextButton(onClick = { cancel(onDismiss) }) { Text("Bekor") }
             }
         },
     )

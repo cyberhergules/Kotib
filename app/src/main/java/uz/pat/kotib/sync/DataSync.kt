@@ -407,7 +407,7 @@ internal object DataSync {
     // ---------------- Ish yo'li (taksi) va skrinshotlar ----------------
 
     /** Rasmni kichraytirib (eng uzun tomoni 1600px, JPEG 80%) baytlarga aylantiradi */
-    private fun compress(path: String): ByteArray? = try {
+    internal fun compress(path: String): ByteArray? = try {
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(path, o)
         var sample = 1
@@ -430,10 +430,12 @@ internal object DataSync {
     }
 
     /** Notion File Upload: yaratish → yuborish (multipart) → id */
-    private fun upload(c: Ctx, name: String, bytes: ByteArray): String {
+    private fun upload(c: Ctx, name: String, bytes: ByteArray): String = uploadBytes(c.token, name, "image/jpeg", bytes)
+
+    internal fun uploadBytes(token: String, name: String, mime: String, bytes: ByteArray): String {
         val created = NotionSync.call(
-            c.token, "POST", "/file_uploads",
-            JSONObject().put("filename", name).put("content_type", "image/jpeg"),
+            token, "POST", "/file_uploads",
+            JSONObject().put("filename", name).put("content_type", mime),
         )
         val id = created.getString("id")
         val boundary = "kotib" + System.currentTimeMillis()
@@ -442,18 +444,18 @@ internal object DataSync {
         conn.connectTimeout = 20_000
         conn.readTimeout = 60_000
         conn.doOutput = true
-        conn.setRequestProperty("Authorization", "Bearer ${c.token}")
+        conn.setRequestProperty("Authorization", "Bearer $token")
         conn.setRequestProperty("Notion-Version", "2022-06-28")
         conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         conn.outputStream.use { os ->
-            os.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: image/jpeg\r\n\r\n".toByteArray())
+            os.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: $mime\r\n\r\n".toByteArray())
             os.write(bytes)
             os.write("\r\n--$boundary--\r\n".toByteArray())
         }
         val code = conn.responseCode
         val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         conn.disconnect()
-        if (code !in 200..299) throw IOException("Notion rasm $code: " + (try { JSONObject(text).optString("message", text) } catch (_: Exception) { text }))
+        if (code !in 200..299) throw IOException("Notion fayl $code: " + (try { JSONObject(text).optString("message", text) } catch (_: Exception) { text }))
         return id
     }
 

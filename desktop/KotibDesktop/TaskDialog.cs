@@ -68,6 +68,8 @@ namespace KotibDesktop
             title.Margin = new Thickness(0, 12, 0, 0);
             sp.Children.Add(title);
 
+            if (t != null && t.Files.Count > 0) AddFiles(sp, t);
+
             sp.Children.Add(Ui.Section("Muddat"));
             sp.Children.Add(dayChips);
             date = Ui.Input("Sana: 25.12", 13, 150);
@@ -144,6 +146,65 @@ namespace KotibDesktop
             RenderPrio();
             RenderTags();
             Loaded += (s, e) => { title.Focus(); title.CaretIndex = title.Text.Length; };
+        }
+
+        /// <summary>Telefondan biriktirilgan rasm, video, ovoz — bosilsa ochiladi</summary>
+        private static void AddFiles(StackPanel sp, TaskItem t)
+        {
+            sp.Children.Add(Ui.Section("Qo'shimcha (telefondan)"));
+            var wrap = new WrapPanel();
+            foreach (var (name, url) in t.Files)
+            {
+                string ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
+                bool image = ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif" or ".heic";
+                bool video = ext is ".mp4" or ".3gp" or ".mkv" or ".webm" or ".mov" or ".m4v";
+                var u = url;
+                FrameworkElement child;
+                if (image)
+                {
+                    System.Windows.Media.Imaging.BitmapImage src = null;
+                    try
+                    {
+                        src = new System.Windows.Media.Imaging.BitmapImage();
+                        src.BeginInit();
+                        src.UriSource = new Uri(url);
+                        src.DecodePixelWidth = 200;
+                        src.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                        src.EndInit();
+                    }
+                    catch { src = null; }
+                    child = new Image { Source = src, Width = 88, Height = 88, Stretch = Stretch.UniformToFill };
+                }
+                else
+                {
+                    child = new StackPanel
+                    {
+                        Width = 120,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Children =
+                        {
+                            new TextBlock { Text = "▶", FontSize = 22, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center },
+                            new TextBlock { Text = video ? "Video" : "Ovozli yozuv", FontSize = 12, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center },
+                        },
+                    };
+                }
+                var frame = new Border
+                {
+                    Height = 88,
+                    CornerRadius = new CornerRadius(10),
+                    Margin = new Thickness(0, 0, 8, 8),
+                    Background = Ui.Bg,
+                    BorderBrush = Ui.Line,
+                    BorderThickness = new Thickness(1),
+                    ClipToBounds = true,
+                    Cursor = Cursors.Hand,
+                    ToolTip = name + " — ochish",
+                    Child = child,
+                };
+                frame.MouseLeftButtonUp += (s, e) => Views.OpenUrl(u);
+                wrap.Children.Add(frame);
+            }
+            sp.Children.Add(wrap);
         }
 
         private DateTime? CurrentDate() => Ui.ParseDate(date.Text);

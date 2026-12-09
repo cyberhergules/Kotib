@@ -485,9 +485,23 @@ class QuickAddActivity : ComponentActivity() {
         var priority by remember { mutableStateOf(0) }
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
+        var files by remember { mutableStateOf(emptyList<String>()) }
+        val added = remember { mutableListOf<String>() }
+        var recording by remember { mutableStateOf(false) }
+        var saved by remember { mutableStateOf(false) }
+        // Saqlamasdan yopilsa — qo'shilgan fayllarni o'chiramiz
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose {
+                if (!saved && added.isNotEmpty()) {
+                    val drop = added.toList()
+                    kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { uz.pat.kotib.tasks.TaskFiles.cleanup(applicationContext, drop) }
+                }
+            }
+        }
 
         fun save() {
-            if (title.isBlank()) return
+            if (title.isBlank() || recording) return
+            saved = true
             val p = QuickParse.parse(title)
             val today = LocalDate.now()
             val rep = p.repeat.ifEmpty { if (day == 2) "DAILY" else "" }
@@ -503,9 +517,10 @@ class QuickAddActivity : ComponentActivity() {
                 priority = maxOf(p.priority, priority),
                 project = p.project,
                 repeat = if (date == null) "" else rep,
+                files = uz.pat.kotib.tasks.TaskFiles.join(files),
             )
             scope.launch {
-                withContext(Dispatchers.IO) { TaskOps.save(applicationContext, task) }
+                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { TaskOps.save(applicationContext, task) }
                 Toast.makeText(applicationContext, (if (rep == "DAILY" || rep == "WORKDAYS") "✓ Har kuni: " else "✓ Vazifa: ") + task.title, Toast.LENGTH_SHORT).show()
                 close()
             }
@@ -544,9 +559,13 @@ class QuickAddActivity : ComponentActivity() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            if (day != 2) {
+                Spacer(Modifier.height(10.dp))
+                uz.pat.kotib.ui.AttachmentEditor(files = files, onFiles = { files = it }, added = added, onRecording = { recording = it })
+            }
             Spacer(Modifier.height(12.dp))
             Button(
-                enabled = title.isNotBlank(),
+                enabled = title.isNotBlank() && !recording,
                 onClick = { save() },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(16.dp),
