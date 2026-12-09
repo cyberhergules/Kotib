@@ -204,6 +204,54 @@ class Prefs(context: Context) {
     }
 
     /** Kalit birinchi marta so'ralganda true qaytaradi (masalan, kuniga bir marta ogohlantirish) */
+    // ---------- Diqqat: ijtimoiy tarmoqlardan uzoqlashish ----------
+    /** Chalg'ituvchi ilovalar (Instagram, TikTok, YouTube…) */
+    var focusApps: Set<String>
+        get() = sp.getStringSet("focus_apps", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("focus_apps", v).apply()
+
+    /** Uyqu vaqti: shu oraliqda chalg'ituvchi ilovalar yopiladi */
+    var bedOn: Boolean
+        get() = sp.getBoolean("bed_on", false)
+        set(v) = sp.edit().putBoolean("bed_on", v).apply()
+    var bedStart: String
+        get() = sp.getString("bed_start", "23:30") ?: "23:30"
+        set(v) = sp.edit().putString("bed_start", v).apply()
+    var bedEnd: String
+        get() = sp.getString("bed_end", "06:30") ?: "06:30"
+        set(v) = sp.edit().putString("bed_end", v).apply()
+
+    /** Ochishdan oldin pauza (nafas) va sessiya chegarasi */
+    var pauseOn: Boolean
+        get() = sp.getBoolean("pause_on", false)
+        set(v) = sp.edit().putBoolean("pause_on", v).apply()
+    var pauseSeconds: Int
+        get() = sp.getInt("pause_sec", 10)
+        set(v) = sp.edit().putInt("pause_sec", v).apply()
+    var sessionMinutes: Int
+        get() = sp.getInt("session_min", 15)
+        set(v) = sp.edit().putInt("session_min", v).apply()
+
+    fun grantUntil(pkg: String): Long = sp.getLong("grant_$pkg", 0L)
+    fun grant(pkg: String, minutes: Int) = sp.edit().putLong("grant_$pkg", System.currentTimeMillis() + minutes * 60_000L).apply()
+    fun counter(key: String): Int = sp.getInt("cnt_$key", 0)
+    fun inc(key: String): Int {
+        val n = counter(key) + 1
+        sp.edit().putInt("cnt_$key", n).apply()
+        return n
+    }
+
+    // ---------- Uyg'onish nazorati ----------
+    var wakeCheck: Boolean
+        get() = sp.getBoolean("wake_check", true)
+        set(v) = sp.edit().putBoolean("wake_check", v).apply()
+    var wakeMinutes: Int
+        get() = sp.getInt("wake_min", 5)
+        set(v) = sp.edit().putInt("wake_min", v).apply()
+    var wakeSecondStage: Boolean
+        get() = sp.getBoolean("wake_stage2", true)
+        set(v) = sp.edit().putBoolean("wake_stage2", v).apply()
+
     fun once(key: String): Boolean {
         if (sp.getBoolean(key, false)) return false
         sp.edit().putBoolean(key, true).apply()

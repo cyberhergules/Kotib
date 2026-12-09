@@ -166,6 +166,19 @@ object Notifier {
         post(ctx, ID_RECS, n)
     }
 
+    /** Oddiy xabar (uyqu vaqti yaqinlashdi, xayrli tong va h.k.) */
+    fun simple(ctx: Context, id: Int, title: String, text: String, channel: String = CH_LIMIT, screen: String? = null) {
+        val n = androidx.core.app.NotificationCompat.Builder(ctx, channel)
+            .setSmallIcon(uz.pat.kotib.R.drawable.ic_stat)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(ctx, screen, id % 1000))
+            .setAutoCancel(true)
+            .build()
+        post(ctx, id, n)
+    }
+
     fun guard(ctx: Context): Notification =
         NotificationCompat.Builder(ctx, CH_GUARD)
             .setSmallIcon(R.drawable.ic_stat)

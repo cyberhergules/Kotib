@@ -56,7 +56,7 @@ object Startup {
                 uz.pat.kotib.tasks.HabitOps.convertRoutineTasks(app)
                 TaskReminders.scheduleAll(app)
                 uz.pat.kotib.tasks.HabitReminders.scheduleAll(app)
-                if (AppDb.get(app).dao().limitsNow().isNotEmpty()) UsageCalc.start(app)
+                if (AppDb.get(app).dao().limitsNow().isNotEmpty() || uz.pat.kotib.limits.Focus.active(prefs)) UsageCalc.start(app)
             } catch (_: Exception) {
             } finally {
                 onDone?.invoke()

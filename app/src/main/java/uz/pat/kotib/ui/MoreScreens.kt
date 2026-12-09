@@ -1,6 +1,10 @@
 package uz.pat.kotib.ui
 
 import android.Manifest
+import uz.pat.kotib.util.Prefs
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -70,7 +74,7 @@ fun MoreScreen(nav: (String) -> Unit) {
         HorizontalDivider()
         ListRow("Joy eslatmalari", "Biror joyga borganda eslatish", "📍", onClick = { nav(MainActivity.SCREEN_PLACES) })
         HorizontalDivider()
-        ListRow("Ilova limitlari", "Reels va o'yinlarga vaqt chegarasi", "📵", onClick = { nav(MainActivity.SCREEN_LIMITS) })
+        ListRow("Ijtimoiy tarmoqlar", "Pauza, uyqu vaqti, kunlik limitlar", "📵", onClick = { nav(MainActivity.SCREEN_LIMITS) })
         HorizontalDivider()
         ListRow("Dam olish tavsiyalari", "Kino, ko'rgazma, shourumlar", "🎬", onClick = { nav(MainActivity.SCREEN_RECS) })
         HorizontalDivider()
@@ -168,6 +172,7 @@ fun AlarmsScreen() {
                 }
                 HorizontalDivider()
             }
+            item { WakeCheckCard() }
             item { Spacer(Modifier.height(90.dp)) }
         }
         ExtendedFloatingActionButton(
@@ -272,7 +277,7 @@ fun LimitsScreen(nav: (String) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize()) {
-            item { ScreenTitle("Ilova limitlari", "Ortiqcha vaqt sarflashdan asraydi") }
+            item { ScreenTitle("Ijtimoiy tarmoqlar", "Diqqat, uyqu vaqti va kunlik limitlar") }
             if (!usageOk) {
                 item {
                     InfoCard("\"Foydalanish ma'lumotlariga kirish\" ruxsati kerak. Ro'yxatdan Kotib'ni toping va yoqing.", "Ochish", warn = true) {
@@ -287,6 +292,8 @@ fun LimitsScreen(nav: (String) -> Unit) {
                     }
                 }
             }
+            item { FocusSection(usage, tick) }
+            item { SectionTitle("Kunlik limitlar") }
             if (limits.isEmpty()) {
                 item {
                     Text(
@@ -434,4 +441,176 @@ fun AppPickerDialog(onDismiss: () -> Unit, onPick: (AppInfo) -> Unit, title: Str
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Bekor") } },
     )
+}
+
+// ======================= Diqqat: ijtimoiy tarmoqlardan uzoqlashish =======================
+
+@Composable
+private fun FocusSection(usage: Map<String, Long>, tick: Int) {
+    val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
+    var apps by remember { mutableStateOf(prefs.focusApps) }
+    var bedOn by remember { mutableStateOf(prefs.bedOn) }
+    var bedStart by remember { mutableStateOf(prefs.bedStart) }
+    var bedEnd by remember { mutableStateOf(prefs.bedEnd) }
+    var pauseOn by remember { mutableStateOf(prefs.pauseOn) }
+    var pauseSec by remember { mutableIntStateOf(prefs.pauseSeconds) }
+    var session by remember { mutableIntStateOf(prefs.sessionMinutes) }
+    var picking by remember { mutableStateOf(false) }
+    var night by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(tick, apps) {
+        if (Perms.usage(ctx)) night = withContext(Dispatchers.Default) { uz.pat.kotib.limits.Focus.lastNightMinutes(ctx, prefs) }
+    }
+    // O'rnatilgan ijtimoiy tarmoqlar — birinchi marta o'zi taklif qilinadi
+    LaunchedEffect(Unit) {
+        if (apps.isEmpty() && prefs.once("focus_suggest_v1")) {
+            val installed = uz.pat.kotib.limits.Focus.SUGGESTED.filter {
+                try { ctx.packageManager.getApplicationInfo(it, 0); true } catch (_: Exception) { false }
+            }.toSet()
+            if (installed.isNotEmpty()) {
+                apps = installed
+                prefs.focusApps = installed
+            }
+        }
+    }
+    fun restart() = UsageCalc.start(ctx)
+    val todayMin = apps.sumOf { usage[it] ?: 0L } / 60_000L
+
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            StatCard("Bugun ijtimoiy tarmoqlarda", uz.pat.kotib.limits.Focus.format(todayMin), Modifier.weight(1f))
+            StatCard("Kecha tunda (${prefs.bedStart} dan)", night?.let { uz.pat.kotib.limits.Focus.format(it) } ?: "—", Modifier.weight(1f))
+        }
+        Text("Chalg'ituvchi ilovalar", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            apps.forEach { pkg ->
+                val name = remember(pkg) { uz.pat.kotib.limits.Focus.label(ctx, pkg) }
+                Pill("$name  ✕", true) {
+                    apps = apps - pkg
+                    prefs.focusApps = apps
+                }
+            }
+            Pill("+ Ilova", false) { picking = true }
+        }
+
+        // ---- Uyqu vaqti ----
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("🌙 Uyqu vaqti", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(
+                    "Shu vaqtda yuqoridagi ilovalar ochilmaydi. 30 soniya kutib, kechasiga 2 marta 5 daqiqa ruxsat olish mumkin. 30 daqiqa oldin eslatadi.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = bedOn, onCheckedChange = { bedOn = it; prefs.bedOn = it; restart() })
+        }
+        if (bedOn) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                Pill("Boshlanishi $bedStart", false) {
+                    val t = bedStart.split(":")
+                    TimePickerDialog(ctx, { _, h, m -> bedStart = T.hm(h, m); prefs.bedStart = bedStart }, t[0].toInt(), t[1].toInt(), true).show()
+                }
+                Pill("Tugashi $bedEnd", false) {
+                    val t = bedEnd.split(":")
+                    TimePickerDialog(ctx, { _, h, m -> bedEnd = T.hm(h, m); prefs.bedEnd = bedEnd }, t[0].toInt(), t[1].toInt(), true).show()
+                }
+            }
+        }
+
+        // ---- Pauza ----
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("⏸ Ochishdan oldin pauza", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(
+                    "Ilovani ochganingizda $pauseSec soniya nafas oling, keyin \"Rostdan ham kerakmi?\" deb so'raydi. " +
+                        "Ochsangiz, $session daqiqadan keyin yana so'raydi.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = pauseOn, onCheckedChange = { pauseOn = it; prefs.pauseOn = it; restart() })
+        }
+        if (pauseOn) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(5, 10, 20).forEach { v -> Pill("$v soniya", pauseSec == v) { pauseSec = v; prefs.pauseSeconds = v } }
+                listOf(10, 15, 30).forEach { v -> Pill("$v daq sessiya", session == v) { session = v; prefs.sessionMinutes = v } }
+            }
+        }
+        Text(
+            "💡 Qo'shimcha maslahat: telefonni kechasi karavotdan uzoqda zaryadlang, ertalab budilnik uchun esa uni o'chirishga turishga majbur bo'lasiz.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+
+    if (picking) {
+        AppPickerDialog(
+            onDismiss = { picking = false },
+            onPick = { app ->
+                picking = false
+                apps = apps + app.pkg
+                prefs.focusApps = apps
+                restart()
+            },
+            title = "Chalg'ituvchi ilova",
+        )
+    }
+}
+
+// ======================= Budilnik: uyg'onish nazorati =======================
+
+@Composable
+private fun WakeCheckCard() {
+    val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
+    var on by remember { mutableStateOf(prefs.wakeCheck) }
+    var minutes by remember { mutableIntStateOf(prefs.wakeMinutes) }
+    var stage2 by remember { mutableStateOf(prefs.wakeSecondStage) }
+    var stepsOk by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED)
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { stepsOk = it }
+
+    Column(Modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("☀️ Uyg'onish nazorati", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(
+                    "Budilnikni o'chirgach, $minutes daqiqa ichida turganingizni tekshiradi: telefonni ishlatish, qulfdan ochish, internet, " +
+                        "qadamlar va qimirlash. Belgi bo'lmasa — budilnik yana chaladi (ko'pi bilan 2 marta).",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = on, onCheckedChange = { on = it; prefs.wakeCheck = it })
+        }
+        if (on) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                listOf(3, 5, 10).forEach { m -> Pill("$m daqiqa", minutes == m) { minutes = m; prefs.wakeMinutes = m } }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Qayta uxlab qolmaslik", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Turganingizdan keyin yana 10 daqiqa kuzatadi: telefon jim yotsa va qimirlamasangiz — yana chaladi.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = stage2, onCheckedChange = { stage2 = it; prefs.wakeSecondStage = it })
+            }
+            if (!stepsOk) {
+                InfoCard("Qadamlarni sanash uchun \"Jismoniy faollik\" ruxsatini bering — shunda yurganingiz ham hisobga olinadi.", "Ruxsat") {
+                    launcher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+            }
+            if (!Perms.usage(ctx)) {
+                InfoCard("Ilovalardan foydalanganingizni sezish uchun \"Foydalanish ma'lumotlari\" ruxsati kerak.", "Ochish") {
+                    Perms.open(ctx, Perms.usageIntent())
+                }
+            }
+        }
+    }
 }

@@ -153,6 +153,8 @@ class AlarmService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var currentId = -1L
     private var currentLabel = ""
+    private var currentCycle = 0
+    private var ringing = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -161,15 +163,20 @@ class AlarmService : Service() {
             ACTION_RING -> {
                 currentId = intent.getLongExtra(AlarmScheduler.EXTRA_ID, -1L)
                 currentLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL) ?: ""
+                currentCycle = intent.getIntExtra(WakeCheckService.EXTRA_CYCLE, 0)
+                ringing = true
                 startForegroundNow()
                 startSound()
                 handler.removeCallbacksAndMessages(null)
-                handler.postDelayed({ stopAll() }, 10 * 60_000L) // 10 daqiqadan keyin o'zi to'xtaydi
+                // 10 daqiqadan keyin o'zi to'xtaydi — va uyg'onish nazorati boshlanadi
+                handler.postDelayed({ stopAndCheck() }, 10 * 60_000L)
             }
             ACTION_SNOOZE -> {
+                ringing = false
                 AlarmScheduler.snooze(this, currentId, currentLabel)
                 stopAll()
             }
+            ACTION_STOP -> stopAndCheck()
             else -> stopAll()
         }
         return START_NOT_STICKY
@@ -239,6 +246,14 @@ class AlarmService : Service() {
         player?.release()
         player = null
         vibrator?.cancel()
+    }
+
+    /** To'xtatildi: endi haqiqatan uyg'onganingizni tekshiramiz */
+    private fun stopAndCheck() {
+        val wasRinging = ringing
+        ringing = false
+        stopAll()
+        if (wasRinging) WakeCheckService.start(this, currentCycle, currentLabel)
     }
 
     private fun stopAll() {

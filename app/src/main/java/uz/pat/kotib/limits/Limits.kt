@@ -86,10 +86,17 @@ object UsageCalc {
     }
 }
 
-/** Fonda har 10 soniyada limitlarni tekshiradi */
+/**
+ * Fonda ishlaydi: kunlik limitlar (har 10 soniyada) va "Diqqat" — chalg'ituvchi ilova ochilganini
+ * har 2 soniyada sezib, pauza yoki uyqu vaqti oynasini chiqaradi.
+ */
 class UsageGuardService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
+    private var fg: String? = null
+    private var lastQuery = 0L
+    private var lastLaunch = 0L
+    private var lastLimits = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -99,8 +106,16 @@ class UsageGuardService : Service() {
         if (job == null) {
             job = scope.launch {
                 while (isActive) {
+                    val prefs = Prefs(this@UsageGuardService)
+                    val focus = Focus.active(prefs)
                     val keepRunning = try {
-                        tick()
+                        if (focus && Perms.usage(this@UsageGuardService)) focusTick(prefs)
+                        if (System.currentTimeMillis() - lastLimits >= 10_000L) {
+                            lastLimits = System.currentTimeMillis()
+                            tick() || focus
+                        } else {
+                            true
+                        }
                     } catch (_: Exception) {
                         true
                     }
@@ -108,14 +123,61 @@ class UsageGuardService : Service() {
                         stopSelf()
                         break
                     }
-                    delay(10_000)
+                    delay(if (focus) 2_000 else 10_000)
                 }
             }
         }
         return START_STICKY
     }
 
-    /** false qaytarsa — limitlar yo'q, xizmat to'xtaydi */
+    /** Hozir oldinda turgan ilovani kuzatadi; chalg'ituvchi bo'lsa — pauza / sessiya / uyqu oynasi */
+    private fun focusTick(prefs: Prefs) {
+        val now = System.currentTimeMillis()
+        val usm = getSystemService(UsageStatsManager::class.java)
+        val from = if (lastQuery == 0L) now - 60 * 60_000L else lastQuery - 1_000L
+        val events = usm.queryEvents(from, now)
+        val e = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            val p = e.packageName ?: continue
+            when (e.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> fg = p
+                UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> if (p == fg) fg = null
+            }
+        }
+        lastQuery = now
+
+        // Uyqu vaqtiga 30 daqiqa qolganda — eslatma
+        if (prefs.bedOn) {
+            val start = try { java.time.LocalTime.parse(prefs.bedStart) } catch (_: Exception) { null }
+            val nowT = java.time.LocalTime.now()
+            if (start != null && nowT >= start.minusMinutes(30) && nowT < start.minusMinutes(28) &&
+                prefs.once("bed_soon_${LocalDate.now()}")
+            ) {
+                Notifier.simple(
+                    this, 7101, "🌙 30 daqiqadan keyin uyqu vaqti",
+                    "Telefonni zaryadga qo'yib, karavotdan uzoqroqqa qo'ying. ${prefs.bedStart} dan keyin chalg'ituvchi ilovalar yopiladi.",
+                )
+            }
+        }
+
+        val p = fg ?: return
+        if (p == packageName || p !in prefs.focusApps) return
+        val bed = Focus.inBedtime(prefs)
+        if (!bed && !prefs.pauseOn) return
+        val grant = prefs.grantUntil(p)
+        if (now < grant) return
+        if (now - lastLaunch < 4_000L) return
+        val mode = when {
+            bed -> FocusActivity.MODE_BED
+            grant > 0 && now - grant < 3 * 60_000L -> FocusActivity.MODE_SESSION
+            else -> FocusActivity.MODE_PAUSE
+        }
+        lastLaunch = now
+        startActivity(FocusActivity.intent(this, p, mode))
+    }
+
+    /** false qaytarsa — limitlar yo'q */
     private suspend fun tick(): Boolean {
         val limits = AppDb.get(this).dao().limitsNow()
         if (limits.isEmpty()) return false
