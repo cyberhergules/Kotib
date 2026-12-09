@@ -309,6 +309,14 @@ fun ExpenseDialog(
         title = { Text(if (initial == null) "Yangi yozuv" else "Yozuvni tahrirlash") },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                if (initial == null) {
+                    VoiceHoldButton(
+                        mode = uz.pat.kotib.voice.VoiceInbox.MODE_MONEY,
+                        hint = "«yo'l haqqi uchun 35 ming so'm chiqim»",
+                        onQueued = onDismiss,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Pill("➖ Chiqim", !isIncome) { isIncome = false }
                     Pill("➕ Kirim", isIncome) { isIncome = true }

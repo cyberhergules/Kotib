@@ -238,6 +238,29 @@ interface KotibDao {
     @Query("UPDATE tasks SET filesSynced = :files WHERE id = :id")
     suspend fun setTaskFilesSynced(id: Long, files: String)
 
+    // ---------- Ovozli buyruqlar ----------
+    @Insert
+    suspend fun insertVoice(v: VoiceNote): Long
+
+    @Update
+    suspend fun updateVoice(v: VoiceNote)
+
+    @Delete
+    suspend fun deleteVoice(v: VoiceNote)
+
+    @Query("SELECT * FROM voice_notes WHERE id = :id")
+    suspend fun voice(id: Long): VoiceNote?
+
+    @Query("SELECT * FROM voice_notes WHERE status = 'PENDING' ORDER BY createdAt")
+    suspend fun pendingVoices(): List<VoiceNote>
+
+    /** Kutayotgan, tushunilmagan va oxirgi kunlarda qo'shilganlar */
+    @Query("SELECT * FROM voice_notes WHERE status != 'DONE' OR createdAt > :since ORDER BY createdAt DESC")
+    fun voicesFlow(since: Long): Flow<List<VoiceNote>>
+
+    @Query("SELECT * FROM voice_notes WHERE status = 'DONE' AND createdAt < :before")
+    suspend fun oldVoices(before: Long): List<VoiceNote>
+
     // ---------- Dam olish / ish kunlari belgilari ----------
     @Query("SELECT * FROM day_marks")
     fun dayMarks(): Flow<List<DayMark>>

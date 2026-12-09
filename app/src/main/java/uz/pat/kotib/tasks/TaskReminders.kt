@@ -31,7 +31,7 @@ object TaskReminders {
 
     fun timeOf(t: Task): Long? {
         val d = t.date ?: return null
-        val tm = t.time ?: return null
+        val tm = t.remind ?: t.time ?: return null
         return try {
             LocalDate.parse(d).atTime(LocalTime.parse(tm)).atZone(T.zone).toInstant().toEpochMilli()
         } catch (_: Exception) {
@@ -84,7 +84,11 @@ class TaskReminderReceiver : BroadcastReceiver() {
                     val n = NotificationCompat.Builder(app, Notifier.CH_PLACE)
                         .setSmallIcon(R.drawable.ic_stat)
                         .setContentTitle("📝 ${t.title}")
-                        .setContentText(t.note.ifBlank { "Vazifa vaqti keldi (${t.time})" })
+                        .setContentText(
+                            t.note.ifBlank {
+                                if (t.remind != null && t.remind != t.time) "Bugun soat ${t.time} da" else "Vazifa vaqti keldi (${t.time})"
+                            },
+                        )
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setContentIntent(Notifier.openApp(app, MainActivity.SCREEN_CAL, 17))
                         .addAction(0, "✓ Bajarildi", done)

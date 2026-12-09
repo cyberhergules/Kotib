@@ -53,7 +53,8 @@ object TaskFiles {
 
     fun mime(path: String): String = when (val ext = path.substringAfterLast('.', "").lowercase()) {
         "jpg", "jpeg" -> "image/jpeg"
-        "m4a", "aac" -> "audio/mp4"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
         "mp4", "m4v" -> "video/mp4"
         "3gp" -> "video/3gpp"
         "mov" -> "video/quicktime"

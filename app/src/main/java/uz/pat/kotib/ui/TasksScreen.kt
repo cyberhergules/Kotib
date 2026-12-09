@@ -139,6 +139,7 @@ fun TaskRow(t: Task, onToggle: () -> Unit, onClick: () -> Unit, showDate: Boolea
             val meta = listOfNotNull(
                 if (showDate) TaskOps.dateLabel(t.date, t.time).ifBlank { null } else t.time,
                 TaskOps.repeatLabel(t.repeat).ifBlank { null }?.let { "↻ $it" },
+                t.remind?.let { "🔔 $it" },
                 attachmentSummary(uz.pat.kotib.tasks.TaskFiles.list(t.files)),
                 t.note.ifBlank { null },
             ).joinToString(" · ")
@@ -498,6 +499,7 @@ fun TaskEditDialog(
     var note by remember { mutableStateOf(initial.note) }
     var date by remember { mutableStateOf(initial.date) }
     var time by remember { mutableStateOf(initial.time) }
+    var remind by remember { mutableStateOf(initial.remind) }
     var priority by remember { mutableIntStateOf(initial.priority) }
     var project by remember { mutableStateOf(initial.project) }
     var repeat by remember { mutableStateOf(initial.repeat) }
@@ -523,6 +525,14 @@ fun TaskEditDialog(
         title = { Text(if (initial.id == 0L) "Yangi vazifa" else "Vazifa") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (initial.id == 0L) {
+                    VoiceHoldButton(
+                        mode = uz.pat.kotib.voice.VoiceInbox.MODE_TASK,
+                        hint = "«ertaga 10:00 da uchrashuv, 9:00 da eslatilsin»",
+                        onQueued = { cancel(onDismiss) },
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
                 OutlinedTextField(title, { title = it }, label = { Text("Nima qilish kerak?") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("Izoh") }, modifier = Modifier.fillMaxWidth())
 
@@ -568,7 +578,17 @@ fun TaskEditDialog(
                             val cur = time?.split(":")
                             TimePickerDialog(ctx, { _, h, m -> time = T.hm(h, m) }, cur?.getOrNull(0)?.toIntOrNull() ?: 9, cur?.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
                         }
-                        if (time != null) Pill("Eslatmasiz", false) { time = null }
+                        if (time != null) {
+                            // Vaqtidan oldin eslatish (masalan uchrashuv 10:00, eslatma 9:00)
+                            Pill(remind?.let { "🔔 $it da" } ?: "🔔 Oldinroq", remind != null) {
+                                val cur = (remind ?: time)?.split(":")
+                                TimePickerDialog(ctx, { _, h, m -> remind = T.hm(h, m).takeIf { it != time } }, cur?.getOrNull(0)?.toIntOrNull() ?: 9, cur?.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
+                            }
+                            Pill("Eslatmasiz", false) {
+                                time = null
+                                remind = null
+                            }
+                        }
                     }
                 }
                 if (!HabitOps.isRoutineRepeat(repeat)) {
@@ -613,6 +633,7 @@ fun TaskEditDialog(
                         note = note.trim(),
                         date = date,
                         time = if (date == null) null else time,
+                        remind = if (date == null || time == null) null else remind,
                         priority = priority,
                         project = project.trim(),
                         repeat = if (date == null) "" else repeat,

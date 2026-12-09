@@ -358,6 +358,41 @@ fun SettingsScreen() {
 
         }
 
+        // ---------------- Ovozli kiritish ----------------
+        Collapsible("🎙 Ovozli kiritish (Gemini)" + if (prefs.geminiKey.isBlank()) " · kalit yo'q" else " · ✓", prefs.geminiKey.isBlank()) {
+        var gKey by remember { mutableStateOf(prefs.geminiKey) }
+        var showVoices by remember { mutableStateOf(false) }
+        OutlinedTextField(
+            value = gKey,
+            onValueChange = {
+                gKey = it.trim()
+                prefs.geminiKey = gKey
+                if (gKey.length > 20) uz.pat.kotib.voice.VoiceInbox.schedule(ctx)
+            },
+            label = { Text("Gemini API kaliti (AIza…)") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        Text(
+            (if (prefs.geminiModel.isNotBlank() && gKey.isNotBlank()) "Ishlayapti · ${prefs.geminiModel}. " else "") +
+                "Ovoz matnga aylantirish uchun Google'ga yuboriladi; bepul kalitda Google undan o'z xizmatlarini yaxshilashda foydalanishi mumkin.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton(onClick = {
+                Perms.open(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://aistudio.google.com/apikey")))
+            }) { Text("Kalit olish (bepul) →") }
+            TextButton(onClick = { showVoices = true }) { Text("Ovozli buyruqlar") }
+        }
+        if (showVoices) {
+            val voices by remember { dao.voicesFlow(System.currentTimeMillis() - 3L * 86_400_000) }.collectAsState(initial = emptyList())
+            VoiceInboxDialog(voices) { showVoices = false }
+        }
+        }
+
         // ---------------- Eslab qolingan do'konlar ----------------
         Collapsible("Eslab qolingan do'konlar", false) {
         val rules by remember { dao.rules() }.collectAsState(initial = emptyList())

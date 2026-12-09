@@ -282,6 +282,8 @@ fun HomeScreen(nav: (String) -> Unit) {
             QuickAddField(defaultDate = selected)
         }
 
+        VoiceInboxLine(Modifier.padding(top = 12.dp))
+
         if (uncat > 0) {
             Text(
                 "$uncat ta harajatga kategoriya tanlanmagan",

@@ -188,6 +188,8 @@ data class Task(
     @ColumnInfo(defaultValue = "''") val files: String = "",
     /** Notion'ga yuklangan fayllar ro'yxati (files bilan bir xil bo'lsa — qayta yuklanmaydi) */
     @ColumnInfo(defaultValue = "''") val filesSynced: String = "",
+    /** Alohida eslatma vaqti "HH:mm" (masalan uchrashuv 10:00, eslatma 9:00). null — time'da eslatiladi */
+    val remind: String? = null,
 )
 
 /** Kunni qo'lda belgilash: type = OFF (dam) yoki WORK (ish kuni) */
@@ -235,6 +237,32 @@ data class HabitCheck(
     /** Oxirgi o'zgarish (SQLite trigger o'zi qo'yadi) */
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
+
+/**
+ * Ovozli buyruq: "ertaga 10:00 da uchrashuv", "yo'l haqqi 35 ming".
+ * Avval yozib olinadi, internet bo'lganda tushunib vazifa yoki harajatga aylantiriladi.
+ */
+@Entity(tableName = "voice_notes")
+data class VoiceNote(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val path: String,
+    /** "task" yoki "money" — qaysi oynadan aytilgani */
+    val mode: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** PENDING — kutmoqda, DONE — qo'shildi, FAILED — tushunilmadi */
+    val status: String = PENDING,
+    @ColumnInfo(defaultValue = "''") val transcript: String = "",
+    /** Nima qo'shilgani: "Vazifa: Uchrashuv · ertaga 10:00" */
+    @ColumnInfo(defaultValue = "''") val result: String = "",
+    @ColumnInfo(defaultValue = "''") val error: String = "",
+    @ColumnInfo(defaultValue = "0") val attempts: Int = 0,
+) {
+    companion object {
+        const val PENDING = "PENDING"
+        const val DONE = "DONE"
+        const val FAILED = "FAILED"
+    }
+}
 
 /** Telefonda o'chirilgan, Notion'da ham arxivlanishi kerak bo'lgan sahifalar (trigger to'ldiradi) */
 @Entity(tableName = "sync_deleted")

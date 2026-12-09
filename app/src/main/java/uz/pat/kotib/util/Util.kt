@@ -131,6 +131,16 @@ class Prefs(context: Context) {
         get() = sp.getString("notionLastResult", "") ?: ""
         set(v) = sp.edit().putString("notionLastResult", v).apply()
 
+    /** Ovozni tushunish uchun Google Gemini API kaliti (aistudio.google.com) */
+    var geminiKey: String
+        get() = sp.getString("geminiKey", "") ?: ""
+        set(v) = sp.edit().putString("geminiKey", v.trim()).apply()
+
+    /** Ishlagan model (yoki qo'lda kiritilgan) */
+    var geminiModel: String
+        get() = sp.getString("geminiModel", "") ?: ""
+        set(v) = sp.edit().putString("geminiModel", v.trim()).apply()
+
     /** "Fayllar" ustuni qo'shilgan vazifalar bazasi */
     var notionFilesPropDb: String
         get() = sp.getString("notionFilesPropDb", "") ?: ""

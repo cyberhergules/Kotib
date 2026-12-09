@@ -29,6 +29,7 @@ object Notifier {
     const val CH_ALARM = "alarm"
     const val CH_GUARD = "guard"
     const val CH_RECS = "recs"
+    const val CH_VOICE = "voice"
 
     const val ID_GUARD = 7001
     const val ID_ALARM = 7002
@@ -49,6 +50,7 @@ object Notifier {
             },
             NotificationChannel(CH_GUARD, "Fon xizmati", NotificationManager.IMPORTANCE_MIN),
             NotificationChannel(CH_RECS, "Dam olish tavsiyalari", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CH_VOICE, "Ovozli buyruqlar", NotificationManager.IMPORTANCE_DEFAULT),
         )
         channels.forEach { nm.createNotificationChannel(it) }
     }
