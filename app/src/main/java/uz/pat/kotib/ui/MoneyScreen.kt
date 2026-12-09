@@ -151,11 +151,17 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
                 }
             }
             item {
+                Column {
                 OutlinedButton(
                     onClick = { xlsxLauncher.launch(arrayOf("*/*")) },
                     enabled = !importing,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 ) { Text("📊 Bank ko'chirmasidan import (Excel)") }
+                OutlinedButton(
+                    onClick = { ctx.startActivity(android.content.Intent(ctx, uz.pat.kotib.quick.ShotImportActivity::class.java)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) { Text("🖼 Bank ilovasi skrinshotidan import") }
+                }
             }
 
             if (uncat.isNotEmpty()) {
