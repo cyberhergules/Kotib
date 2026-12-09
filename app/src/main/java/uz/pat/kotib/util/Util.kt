@@ -241,6 +241,28 @@ class Prefs(context: Context) {
         return n
     }
 
+    // ---------- Ko'rinish: fon rasmi ----------
+    var bgPath: String
+        get() = sp.getString("bg_path", "") ?: ""
+        set(v) = sp.edit().putString("bg_path", v).apply()
+    var bgDim: Float
+        get() = sp.getFloat("bg_dim", 0.55f)
+        set(v) = sp.edit().putFloat("bg_dim", v).apply()
+
+    // ---------- Maosh: oylik (oyning oxirgi ish kuni) va avans (15-sana) ----------
+    var salaryOn: Boolean
+        get() = sp.getBoolean("salary_on", false)
+        set(v) = sp.edit().putBoolean("salary_on", v).apply()
+    var salaryAmount: Long
+        get() = sp.getLong("salary_amount", 3_500_000L)
+        set(v) = sp.edit().putLong("salary_amount", v).apply()
+    var advanceAmount: Long
+        get() = sp.getLong("advance_amount", 3_500_000L)
+        set(v) = sp.edit().putLong("advance_amount", v).apply()
+    var advanceDay: Int
+        get() = sp.getInt("advance_day", 15)
+        set(v) = sp.edit().putInt("advance_day", v).apply()
+
     // ---------- Uyg'onish nazorati ----------
     var wakeCheck: Boolean
         get() = sp.getBoolean("wake_check", true)
@@ -256,5 +278,16 @@ class Prefs(context: Context) {
         if (sp.getBoolean(key, false)) return false
         sp.edit().putBoolean(key, true).apply()
         return true
+    }
+}
+
+/** Qisqa summa: 200 000 → "200k", 3 500 000 → "3.5M", 25 400 → "25.4k" */
+fun Long.short(): String {
+    val v = kotlin.math.abs(this)
+    fun f(x: Double) = if (x % 1.0 == 0.0) x.toLong().toString() else String.format(java.util.Locale.US, "%.1f", x).trimEnd('0').trimEnd('.')
+    return when {
+        v >= 1_000_000 -> f(v / 1_000_000.0) + "M"
+        v >= 1_000 -> f(Math.round(v / 100.0) / 10.0) + "k"
+        else -> v.toString()
     }
 }

@@ -19,9 +19,25 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import uz.pat.kotib.ui.AppBackground
+import uz.pat.kotib.ui.hasBackground
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -117,48 +133,73 @@ class MainActivity : ComponentActivity() {
         BackHandler(enabled = screen != SCREEN_HOME) {
             screen = if (screen in SUB) SCREEN_MORE else SCREEN_HOME
         }
-        Scaffold(
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                    val current = if (screen in SUB) SCREEN_MORE else screen
-                    TABS.forEach { (id, icon, label) ->
-                        NavigationBarItem(
-                            selected = current == id,
-                            onClick = { screen = id },
-                            icon = { Icon(icon, contentDescription = null) },
-                            label = { Text(label, fontSize = 11.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        )
-                    }
-                }
-            },
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                Column(Modifier.fillMaxSize()) {
-                    if (screen in SUB) {
-                        TextButton(onClick = { screen = SCREEN_MORE }, modifier = Modifier.padding(start = 4.dp)) {
-                            Text("← Orqaga", color = MaterialTheme.colorScheme.primary)
+        val current = if (screen in SUB) SCREEN_MORE else screen
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            AppBackground()
+            Scaffold(containerColor = Color.Transparent) { padding ->
+                // pastdagi suzuvchi panel uchun joy
+                Box(Modifier.fillMaxSize().padding(padding).padding(bottom = 78.dp)) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (screen in SUB) {
+                            TextButton(onClick = { screen = SCREEN_MORE }, modifier = Modifier.padding(start = 4.dp)) {
+                                Text("← Orqaga", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        when (screen) {
+                            SCREEN_HOME -> HomeScreen(nav)
+                            SCREEN_TASKS -> TasksScreen()
+                            SCREEN_MONEY -> MoneyScreen(
+                                addRequest = addExpenseRequest,
+                                onAddHandled = { addExpenseRequest = false },
+                            )
+                            SCREEN_CAL -> CalendarScreen()
+                            SCREEN_PLACES -> PlacesScreen(nav)
+                            SCREEN_MORE -> MoreScreen(nav)
+                            SCREEN_ALARMS -> AlarmsScreen()
+                            SCREEN_LIMITS -> LimitsScreen(nav)
+                            SCREEN_RECS -> RecsScreen()
+                            SCREEN_SETTINGS -> SettingsScreen()
+                            else -> HomeScreen(nav)
                         }
                     }
-                    when (screen) {
-                        SCREEN_HOME -> HomeScreen(nav)
-                        SCREEN_TASKS -> TasksScreen()
-                        SCREEN_MONEY -> MoneyScreen(
-                            addRequest = addExpenseRequest,
-                            onAddHandled = { addExpenseRequest = false },
-                        )
-                        SCREEN_CAL -> CalendarScreen()
-                        SCREEN_PLACES -> PlacesScreen(nav)
-                        SCREEN_MORE -> MoreScreen(nav)
-                        SCREEN_ALARMS -> AlarmsScreen()
-                        SCREEN_LIMITS -> LimitsScreen(nav)
-                        SCREEN_RECS -> RecsScreen()
-                        SCREEN_SETTINGS -> SettingsScreen()
-                        else -> HomeScreen(nav)
+                }
+            }
+            FloatingTabBar(current, { screen = it }, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    /** Telegram (iOS uslubi) kabi suzuvchi, oval pastki panel */
+    @Composable
+    private fun FloatingTabBar(current: String, onSelect: (String) -> Unit, modifier: Modifier) {
+        val dark = isDarkActive()
+        Surface(
+            modifier = modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .fillMaxWidth()
+                .height(64.dp),
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (dark || hasBackground()) 0.88f else 0.96f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 12.dp,
+        ) {
+            Row(Modifier.fillMaxSize().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                TABS.forEach { (id, icon, label) ->
+                    val sel = current == id
+                    val bg by animateColorAsState(if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, label = "tab")
+                    val fg = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(bg)
+                            .clickable { onSelect(id) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                        Text(label, fontSize = 10.5.sp, color = fg, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                     }
                 }
             }

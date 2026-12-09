@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -70,6 +71,7 @@ fun SettingsScreen() {
         Startup.run(ctx)
     }
 
+    val t = tick // holatni qayta o'qish uchun
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle("Sozlamalar")
 
@@ -83,6 +85,10 @@ fun SettingsScreen() {
             Pill("☀️ Kunduzgi", ThemeState.mode == "light") { ThemeState.choose(ctx, "light") }
             Pill("🌙 Tungi (qora)", ThemeState.mode == "dark") { ThemeState.choose(ctx, "dark") }
         }
+        BackgroundPicker()
+
+        // ---------------- Maosh ----------------
+        SalarySection(prefs)
 
         // ---------------- Ish haftasi ----------------
         SectionTitle("Ish haftasi")
@@ -102,16 +108,10 @@ fun SettingsScreen() {
                 Startup.run(ctx)
             }
         }
-        Text(
-            "Kalendardagi dam olish kunlari va \"bayramda jim\" budilniklar shunga qarab hisoblanadi.",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
         // ---------------- Ruxsatlar ----------------
-        SectionTitle("Ruxsatlar")
-        val t = tick // holatni qayta o'qish uchun
+        val missingPerms = listOf(Perms.sms(ctx), Perms.notifications(ctx), Perms.usage(ctx), Perms.fineLocation(ctx), Perms.battery(ctx)).count { !it }
+        Collapsible("Ruxsatlar" + if (missingPerms > 0) " · $missingPerms ta yo'q" else " ✓", missingPerms > 0) {
         PermRow("💬 SMS o'qish", "Karta SMS'laridan harajat yozish", Perms.sms(ctx), t) {
             permLauncher.launch(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS))
         }
@@ -139,33 +139,28 @@ fun SettingsScreen() {
         PermRow("🔋 Batareya cheklovisiz", "Fonda to'xtab qolmasligi uchun", Perms.battery(ctx), t) {
             Perms.open(ctx, Perms.batteryIntent(ctx))
         }
-        InfoCard(
-            "Infinix (XOS) uchun qo'shimcha: Sozlamalar → Ilovalar → Kotib → Batareya → \"Cheklamaslik\", " +
-                "hamda \"Avtomatik ishga tushish\" (Auto-start) ni yoqing. Aks holda telefon fon xizmatlarini o'chirib qo'yishi mumkin.",
-            "Ilova sozlamalari",
-        ) { Perms.open(ctx, Perms.appSettingsIntent(ctx)) }
+        TextButton(onClick = { Perms.open(ctx, Perms.appSettingsIntent(ctx)) }, modifier = Modifier.padding(start = 8.dp)) {
+            Text("Infinix: Auto-start va batareya →")
+        }
+
+        }
 
         // ---------------- Kartalar ----------------
-        SectionTitle("Kartalar va bank SMS'lari")
+        Collapsible("Kartalar", true) {
         CardsEditor(prefs)
         var senders by remember { mutableStateOf(prefs.senders) }
         OutlinedTextField(
             value = senders,
             onValueChange = { senders = it; prefs.senders = it },
             label = { Text("Bank jo'natuvchilari (ixtiyoriy)") },
-            supportingText = { Text("Masalan: HUMO, UZCARD, 900. Bo'sh = hamma SMS tekshiriladi.") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
+        }
+
         // ---------------- Tez kiritish ----------------
-        SectionTitle("Tez kiritish (plitka va vidjet)")
+        Collapsible("Tez kiritish: standart to'lov", false) {
         var defPay by remember { mutableStateOf(prefs.defaultPay) }
-        Text(
-            "Harajat tez kiritilganda standart to'lov turi:",
-            modifier = Modifier.padding(horizontal = 16.dp),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -175,21 +170,14 @@ fun SettingsScreen() {
                 Pill("💳 $name", defPay == last4) { defPay = last4; prefs.defaultPay = last4 }
             }
         }
-        InfoCard(
-            "Telefon tepasidan pastga tortganda chiqadigan tezkor sozlamalarga \"Kotib\" plitkasini qo'shing — " +
-                "bosilganda harajat yoki vazifa oynasi ochiladi. Bosh ekranga \"Kotib · tez kiritish\" vidjetini ham qo'yish mumkin.",
-            "Plitkani qo'shish",
-        ) { uz.pat.kotib.quick.KotibTileService.requestAdd(ctx) }
+        TextButton(onClick = { uz.pat.kotib.quick.KotibTileService.requestAdd(ctx) }, modifier = Modifier.padding(start = 8.dp)) {
+            Text("+ Tezkor panelga Kotib plitkasi")
+        }
+
+        }
 
         // ---------------- Bank ilovalari ----------------
-        SectionTitle("Bank ilovasi bildirishnomalari")
-        Text(
-            "Bank ilovasi (Uzum, Kapitalbank, TBC, Click, Payme…) to'lov haqida bildirishnoma yuborganda Kotib uni o'qib, harajatni yozadi. " +
-                "Faqat siz tanlagan ilovalar o'qiladi.",
-            modifier = Modifier.padding(horizontal = 16.dp),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Collapsible("Bank ilovalari", false) {
         PermRow("🔔 Bildirishnomalarni o'qish", "Ro'yxatdan \"Kotib: bank to'lovlari\" ni yoqing", Perms.notifListener(ctx), t) {
             Perms.open(ctx, Perms.notifListenerIntent())
         }
@@ -225,14 +213,16 @@ fun SettingsScreen() {
                 title = "Bank ilovasini tanlang",
             )
         }
-        val log = remember(t) { prefs.notifLog }
+
+        }
 
         // ---------------- SMS tekshirgich ----------------
-        SectionTitle("SMS / bildirishnoma tekshirish")
+        Collapsible("SMS tekshirgich", false) {
+        val log = remember(t) { prefs.notifLog }
         var sample by remember { mutableStateOf("") }
         if (log.isNotEmpty()) {
             Text(
-                "Bank ilovalaridan kelgan oxirgi bildirishnomalar (bosing — tekshirgichga tushadi):",
+                "Oxirgi bildirishnomalar:",
                 modifier = Modifier.padding(horizontal = 16.dp),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -262,10 +252,6 @@ fun SettingsScreen() {
                 Column(Modifier.padding(12.dp)) {
                     if (p == null) {
                         Text("❌ Bu SMS harajat sifatida tanilmadi.", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Shu matnni dasturchiga (Claude'ga) yuboring — formatni qo'shib beradi.",
-                            fontSize = 13.sp,
-                        )
                     } else {
                         Text("✅ Tanildi", fontWeight = FontWeight.SemiBold)
                         Text("Turi: " + (if (p.isIncome) "Kirim" else "Chiqim"))
@@ -277,8 +263,10 @@ fun SettingsScreen() {
             }
         }
 
+        }
+
         // ---------------- Qo'shimcha ish ----------------
-        SectionTitle("Qo'shimcha ish")
+        Collapsible("Qo'shimcha ish", false) {
         var rate by remember { mutableStateOf(prefs.hourlyRate.takeIf { it > 0 }?.toString() ?: "") }
         OutlinedTextField(
             value = rate,
@@ -328,28 +316,29 @@ fun SettingsScreen() {
         OutlinedTextField(
             value = empName,
             onValueChange = { empName = it; prefs.employeeName = it },
-            label = { Text("Ism familiyangiz (salomlashish va hisobot uchun)") },
+            label = { Text("Ism familiya") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         var tripsExp by remember { mutableStateOf(prefs.tripsToExpenses) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Taksi (ish yo'li) harajatlarini umumiy harajatlarga ham yozish", fontWeight = FontWeight.Medium)
-                Text("Yo'l haqqi kategoriyasiga, naqd", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Taksini harajatlarga ham yozish", fontWeight = FontWeight.Medium)
             }
             androidx.compose.material3.Switch(checked = tripsExp, onCheckedChange = { tripsExp = it; prefs.tripsToExpenses = it })
         }
 
+        }
+
         // ---------------- Notion ----------------
-        SectionTitle("Notion (kompyuter paneli bilan sinxron)")
+        Collapsible("Notion (kompyuter bilan)", false) {
         var nToken by remember { mutableStateOf(prefs.notionToken) }
         var nResult by remember { mutableStateOf(prefs.notionLastResult) }
         var syncing by remember { mutableStateOf(false) }
         OutlinedTextField(
             value = nToken,
             onValueChange = { nToken = it.trim(); prefs.notionToken = nToken },
-            label = { Text("Notion integratsiya kaliti (ntn_… yoki secret_…)") },
+            label = { Text("Notion kaliti (ntn_…)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
@@ -366,19 +355,15 @@ fun SettingsScreen() {
             Spacer(Modifier.width(12.dp))
             Text(nResult, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         }
-        Text(
-            "Vazifalar Notion'dagi \"Kotib vazifalar\" bazasi bilan har 15 daqiqada va har o'zgarishda sinxronlanadi.",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+
+        }
 
         // ---------------- Eslab qolingan do'konlar ----------------
-        SectionTitle("Eslab qolingan do'konlar")
+        Collapsible("Eslab qolingan do'konlar", false) {
         val rules by remember { dao.rules() }.collectAsState(initial = emptyList())
         if (rules.isEmpty()) {
             Text(
-                "Hozircha yo'q. Harajatga kategoriya tanlaganingizda Kotib do'konni eslab qoladi.",
+                "Hozircha yo'q.",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -401,15 +386,11 @@ fun SettingsScreen() {
                 modifier = Modifier.padding(start = 8.dp),
             ) { Text("Hammasini unutish", color = ExpenseRed) }
         }
-        Text(
-            "Noto'g'ri eslab qolgan bo'lsa — \"Unutish\" ni bosing yoki harajatning kategoriyasini o'zgartiring: Kotib yangisini eslab qoladi.",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+
+        }
 
         // ---------------- Kategoriyalar ----------------
-        SectionTitle("Kategoriyalar")
+        Collapsible("Kategoriyalar", false) {
         val categories by remember { dao.categories() }.collectAsState(initial = emptyList())
         categories.forEach { c ->
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -440,6 +421,7 @@ fun SettingsScreen() {
             },
             modifier = Modifier.padding(16.dp),
         ) { Text("Qo'shish") }
+        }
 
         Spacer(Modifier.height(32.dp))
     }
@@ -483,7 +465,7 @@ private fun CardsEditor(prefs: Prefs) {
 
     if (cards.isEmpty()) {
         Text(
-            "Karta qo'shilmagan — barcha kartalardan kelgan SMS'lar yoziladi.",
+            "Karta yo'q — hamma SMS yoziladi.",
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -534,12 +516,6 @@ private fun CardsEditor(prefs: Prefs) {
         },
         modifier = Modifier.padding(start = 16.dp, top = 6.dp),
     ) { Text("+ Qo'shish") }
-    Text(
-        "Ro'yxatdagi kartalardan kelgan SMS va bank bildirishnomalari yoziladi, boshqalari o'tkazib yuboriladi.",
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 
     // ---- Visa / Mastercard: valyuta kursi ----
     val hasForeign = cards.any { (_, n) -> n.contains("visa", true) || n.contains("master", true) } || type == "Visa" || type == "Mastercard"
@@ -549,8 +525,7 @@ private fun CardsEditor(prefs: Prefs) {
         var status by remember { mutableStateOf("") }
         Text("Visa / Mastercard: dollar kursi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
         Text(
-            "Dollar (yevro, rubl) da kelgan to'lov so'mga o'girib yoziladi, izohda asl summa qoladi. " +
-                "Kurs har kuni Markaziy bankdan (cbu.uz) olinadi; o'z bankingiz kursini qo'lda ham kiritishingiz mumkin.",
+            "Dollardagi to'lov so'mga o'giriladi (Markaziy bank kursi yoki qo'lda).",
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -587,6 +562,125 @@ private fun CardsEditor(prefs: Prefs) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Yig'iladigan bo'lim: sarlavhani bosganda ochiladi */
+@Composable
+private fun Collapsible(title: String, initiallyOpen: Boolean, content: @Composable () -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(title.substringBefore(" ·")) { mutableStateOf(initiallyOpen) }
+    Row(
+        Modifier.fillMaxWidth().clickable { open = !open }.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title.uppercase(),
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            letterSpacing = 0.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(if (open) "▾" else "▸", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (open) content()
+}
+
+/** Sahifalar foni: rasm tanlash, olib tashlash, xiralik */
+@Composable
+private fun BackgroundPicker() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    BgState.load(ctx)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch { BgState.set(ctx, uri) }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill(if (BgState.path.isBlank()) "🖼 Fon rasmi" else "🖼 Fonni almashtirish", BgState.path.isNotBlank()) {
+            picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+        if (BgState.path.isNotBlank()) Pill("Olib tashlash", false) { BgState.clear(ctx) }
+    }
+    if (BgState.path.isNotBlank()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Xiralik", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.Slider(
+                value = BgState.dim,
+                onValueChange = { BgState.setDim(ctx, it) },
+                valueRange = 0.15f..0.9f,
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+        }
+    }
+}
+
+/** Maosh: oylik — oyning oxirgi ish kuni, avans — 15-sana (dam kuni bo'lsa oldingi ish kuni) */
+@Composable
+private fun SalarySection(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(prefs.salaryOn) }
+    var salary by remember { mutableStateOf(prefs.salaryAmount.toString()) }
+    var advance by remember { mutableStateOf(prefs.advanceAmount.toString()) }
+    var advDay by remember { mutableIntStateOf(prefs.advanceDay) }
+    var nextText by remember { mutableStateOf("") }
+    fun refresh() = scope.launch {
+        uz.pat.kotib.util.Payday.schedule(ctx)
+        val cal = withContext(Dispatchers.IO) { uz.pat.kotib.util.WorkCal.load(ctx) }
+        nextText = uz.pat.kotib.util.Payday.next(java.time.LocalDate.now(), cal, prefs)?.let {
+            "Keyingisi: ${it.title.lowercase()} — ${uz.pat.kotib.util.T.dayTitle(it.date)}"
+        } ?: ""
+    }
+    androidx.compose.runtime.LaunchedEffect(on, advDay) { if (on) refresh() }
+
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("💰 Maosh kunlari", fontWeight = FontWeight.SemiBold)
+            Text(
+                if (on) nextText.ifBlank { "Oylik — oyning oxirgi ish kuni, avans — $advDay-sana" } else "Oylik va avans kunlarida eslatadi",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = {
+            on = it
+            prefs.salaryOn = it
+            refresh()
+        })
+    }
+    if (on) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = advance,
+                onValueChange = { v -> advance = v.filter { it.isDigit() }.take(10); prefs.advanceAmount = advance.toLongOrNull() ?: 0L },
+                label = { Text("Avans") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = salary,
+                onValueChange = { v -> salary = v.filter { it.isDigit() }.take(10); prefs.salaryAmount = salary.toLongOrNull() ?: 0L },
+                label = { Text("Oylik (oy oxiri)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(10, 15, 20, 25).forEach { d ->
+                Pill("Avans $d-sana", advDay == d) {
+                    advDay = d
+                    prefs.advanceDay = d
+                }
+            }
+        }
+        Text(
+            "Dam yoki bayram kuniga to'g'ri kelsa — oldingi ish kuni (15-yakshanba → 13-juma).",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
     }
 }

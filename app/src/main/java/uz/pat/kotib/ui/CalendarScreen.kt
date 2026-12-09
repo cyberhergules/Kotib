@@ -214,6 +214,15 @@ fun CalendarScreen() {
                     modifier = Modifier.weight(1f),
                 )
             }
+            uz.pat.kotib.util.Payday.on(selected, cal, prefs).forEach { pay ->
+                Text(
+                    "💰 ${pay.title}: ${pay.amount.som()}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = androidx.compose.ui.graphics.Color(0xFFB7791F),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
             val selHabits = habits.filter { HabitOps.isActive(it, selected, cal) }
             val selChecked = selChecks.map { it.habitId }.toSet()
             if (selTasks.isEmpty() && selHabits.isEmpty()) {

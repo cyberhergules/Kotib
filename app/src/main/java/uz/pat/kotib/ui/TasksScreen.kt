@@ -47,6 +47,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -100,19 +102,39 @@ fun PriorityCheck(done: Boolean, priority: Int, onClick: () -> Unit) {
 fun TaskRow(t: Task, onToggle: () -> Unit, onClick: () -> Unit, showDate: Boolean = true) {
     val today = LocalDate.now().toString()
     val overdue = !t.done && t.date != null && t.date < today
+    // O'tgan kundan qolgan vazifa — qizil va asta miltillaydi
+    val blink = if (overdue) {
+        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "overdue")
+        tr.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.35f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(1200),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "a",
+        ).value
+    } else {
+        1f
+    }
     Row(
         Modifier.fillMaxWidth().clickable { onClick() }.padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PriorityCheck(t.done, t.priority, onToggle)
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp).graphicsLayer { alpha = blink }) {
             Text(
                 t.title,
                 fontSize = 15.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (t.done) TextDecoration.LineThrough else null,
-                color = if (t.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = when {
+                    t.done -> MaterialTheme.colorScheme.onSurfaceVariant
+                    overdue -> PrioHigh
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                fontWeight = if (overdue) FontWeight.SemiBold else null,
             )
             val meta = listOfNotNull(
                 if (showDate) TaskOps.dateLabel(t.date, t.time).ifBlank { null } else t.time,

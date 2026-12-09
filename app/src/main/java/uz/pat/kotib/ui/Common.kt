@@ -45,6 +45,9 @@ import uz.pat.kotib.util.Prefs
 val Brand = Color(0xFF1F6FEB)
 val ExpenseRed = Color(0xFFD32F2F)
 val IncomeGreen = Color(0xFF2E7D32)
+/** Bosh sahifadagi "200k / 25k" ranglari (qorong'ida ham yaxshi o'qiladi) */
+val MoneyGreen = Color(0xFF22B36B)
+val MoneyRed = Color(0xFFF0524A)
 
 /** Tanlangan mavzu: butun ilova bo'ylab darhol o'zgaradi */
 object ThemeState {

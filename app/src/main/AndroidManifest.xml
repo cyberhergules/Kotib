@@ -175,6 +175,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".util.PaydayReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".ui.RecReceiver"
             android:exported="false" />
 
