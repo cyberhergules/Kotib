@@ -8,6 +8,10 @@ import uz.pat.kotib.data.SavedPlace
 import uz.pat.kotib.util.Prefs
 import uz.pat.kotib.util.Telegram
 
+/** Manzil qo'shish: oldingi tarixdan shu atrofda oxirgi bo'lgan vaqtni ham to'ldiradi */
+suspend fun uz.pat.kotib.data.KotibDao.addPlace(p: SavedPlace): Long =
+    insertSavedPlace(p.copy(lastSeen = maxOf(p.lastSeen, lastVisitNear(p.lat, p.lng) ?: 0L)))
+
 object PlaceImport {
     /**
      * Telegram botiga forward qilingan lokatsiyalarni manzillarga qo'shadi.
@@ -28,7 +32,7 @@ object PlaceImport {
                 lat = l.lat,
                 lng = l.lng,
             )
-            all += p.copy(id = dao.insertSavedPlace(p))
+            all += p.copy(id = dao.addPlace(p))
             added++
         }
         prefs.tgOffset = next

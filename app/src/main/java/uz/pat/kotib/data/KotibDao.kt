@@ -254,6 +254,13 @@ interface KotibDao {
     @Update
     suspend fun updateSavedPlace(p: SavedPlace)
 
+    @Query("UPDATE saved_places SET lastSeen = :t WHERE id IN (:ids)")
+    suspend fun touchPlaces(ids: List<Long>, t: Long)
+
+    /** Yangi qo'shilgan manzil uchun tarixdan oxirgi bo'lgan vaqt (~1 km) */
+    @Query("SELECT MAX(`end`) FROM visits WHERE ABS(lat - :lat) < 0.009 AND ABS(lng - :lng) < 0.012")
+    suspend fun lastVisitNear(lat: Double, lng: Double): Long?
+
     @Query("SELECT * FROM visits ORDER BY start DESC LIMIT 1")
     suspend fun lastVisit(): Visit?
 

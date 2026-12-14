@@ -273,8 +273,11 @@ data class SavedPlace(
     val kind: String = "SITE",
     val lat: Double,
     val lng: Double,
-    @ColumnInfo(defaultValue = "150") val radius: Int = 150,
+    /** Shu radius ichida bo'lsam — "shu yerda bo'ldim" (1 km) */
+    @ColumnInfo(defaultValue = "150") val radius: Int = 1000,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Oxirgi marta shu atrofda bo'lgan vaqtim (ms), 0 — hali bo'lmaganman */
+    @ColumnInfo(defaultValue = "0") val lastSeen: Long = 0,
 )
 
 /** Qayerda bo'lganim: bir joyda turgan vaqt bitta yozuv (kelgan — ketgan) */

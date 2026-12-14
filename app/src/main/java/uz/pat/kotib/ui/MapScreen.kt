@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +54,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +88,7 @@ import uz.pat.kotib.data.SavedPlace
 import uz.pat.kotib.data.Visit
 import uz.pat.kotib.places.LocationLog
 import uz.pat.kotib.places.PlaceImport
+import uz.pat.kotib.places.addPlace
 import uz.pat.kotib.util.Perms
 import uz.pat.kotib.util.Prefs
 import uz.pat.kotib.util.T
@@ -277,13 +282,16 @@ fun MapScreen() {
         map.controller.animateTo(GeoPoint(lat, lng), zoom, 600L)
     }
 
-    Box(Modifier.fillMaxSize()) {
-        AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
+    var full by remember { mutableStateOf(false) }
+    val listed = places
+        .filter { filter == "ALL" || it.kind == filter }
+        .sortedWith(compareByDescending<SavedPlace> { it.lastSeen }.thenBy { it.name.lowercase() })
 
-        // ---- Yuqori: qidirish, menyu, filtrlar ----
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface, modifier = Modifier.weight(1f)) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            // ---- Qidirish va menyu ----
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.weight(1f)) {
                     TextField(
                         value = query,
                         onValueChange = { query = it },
@@ -308,136 +316,201 @@ fun MapScreen() {
                 Surface(
                     onClick = { menu = true },
                     shape = CircleShape,
-                    shadowElevation = 4.dp,
-                    color = MaterialTheme.colorScheme.surface,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.padding(start = 8.dp).size(52.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) { Text("⋯", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                 }
             }
-            if (results.isNotEmpty()) {
-                Surface(shape = RoundedCornerShape(18.dp), shadowElevation = 6.dp, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                        results.forEachIndexed { i, h ->
-                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    focus(h.lat, h.lng)
-                                    selected = h.saved?.let { Sel.Saved(it) } ?: Sel.Temp(h.lat, h.lng, h.name)
-                                    results = emptyList()
-                                }.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(h.saved?.let { kindIcon(it.kind) } ?: "🔎", fontSize = 16.sp)
-                                Text(h.name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+
+            // ---- Filtrlar ----
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MapChip("Hammasi", filter == "ALL") { filter = "ALL" }
+                KINDS.forEach { (k, ic) ->
+                    val n = places.count { it.kind == k }
+                    if (n > 0) MapChip("$ic $n", filter == k) { filter = if (filter == k) "ALL" else k }
+                }
+                if (reminders.isNotEmpty()) MapChip("🔔 ${reminders.size}", filter == "REM") { filter = if (filter == "REM") "ALL" else "REM" }
+                MapChip("🕘", track) { track = !track }
+            }
+            if (track) {
+                Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MapChip("‹", false) { day = day.minusDays(1) }
+                    Text(T.dayTitle(day) + " · ${visits.size}", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 12.dp))
+                    if (day.isBefore(LocalDate.now())) MapChip("›", false) { day = day.plusDays(1) }
+                }
+            }
+
+            // ---- Xarita (kichik; ⤢ bilan kattalashadi) ----
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .then(if (full) Modifier.weight(1f) else Modifier.height(230.dp))
+                    .clip(RoundedCornerShape(20.dp)),
+            ) {
+                AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
+                Surface(
+                    onClick = { full = !full },
+                    shape = CircleShape,
+                    shadowElevation = 3.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) { Text(if (full) "⤡" else "⤢", fontSize = 20.sp) }
+                }
+                Surface(
+                    onClick = {
+                        val p = myLoc.myLocation
+                        if (p != null) {
+                            focus(p.latitude, p.longitude)
+                        } else {
+                            uz.pat.kotib.places.GeoManager.currentLocation(ctx, onResult = { la, ln -> focus(la, ln) }, onError = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() })
+                        }
+                    },
+                    shape = CircleShape,
+                    shadowElevation = 3.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) { Text("◎", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary) }
+                }
+                // Xarita ma'lumotlari manbasi (litsenziya talabi)
+                Text(
+                    "© OpenStreetMap",
+                    fontSize = 9.sp,
+                    color = Color(0xFF3D434D),
+                    modifier = Modifier.align(Alignment.BottomStart).background(Color(0xB3FFFFFF)).padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+
+            // ---- Tanlangan joy ----
+            selected?.let { s ->
+                val me = myLoc.myLocation
+                val dist = me?.let {
+                    val r = FloatArray(1)
+                    Location.distanceBetween(it.latitude, it.longitude, s.lat, s.lng, r)
+                    if (r[0] < 1000) "${r[0].toInt()} m" else String.format(Locale.US, "%.1f km", r[0] / 1000f)
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                when (s) {
+                                    is Sel.Saved -> kindIcon(s.p.kind)
+                                    is Sel.Rem -> "🔔"
+                                    is Sel.Stop -> "🕘"
+                                    is Sel.Temp -> "📍"
+                                },
+                                fontSize = 22.sp,
+                            )
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(
+                                    s.name.ifBlank { String.format(Locale.US, "%.5f, %.5f", s.lat, s.lng) },
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 16.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val sub = listOfNotNull(
+                                    (s as? Sel.Saved)?.p?.lastSeen?.takeIf { it > 0 }?.let { ago(it) },
+                                    (s as? Sel.Stop)?.v?.let { T.time(it.start) + (if (it.end - it.start >= 60_000) "–" + T.time(it.end) else "") },
+                                    (s as? Sel.Rem)?.r?.note?.ifBlank { null },
+                                    dist,
+                                ).joinToString(" · ")
+                                if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            when (s) {
+                                is Sel.Saved -> TextButton(onClick = { editing = s.p }) { Text("✏") }
+                                is Sel.Temp, is Sel.Stop -> TextButton(onClick = { naming = Sel.Temp(s.lat, s.lng, if (s is Sel.Temp) s.name else "") }) { Text("＋", fontSize = 20.sp) }
+                                else -> {}
+                            }
+                            TextButton(onClick = { selected = null }) { Text("✕") }
+                        }
+                        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MapAction("Yandex") { openYandex(ctx, s.lat, s.lng) }
+                            MapAction("Google") { openGoogle(ctx, s.lat, s.lng) }
+                            MapAction("🚕 Taksi") { taxi(ctx, s.lat, s.lng) }
+                            MapAction("↗") { share(ctx, s.name, s.lat, s.lng) }
+                        }
+                    }
+                }
+            }
+
+            // ---- Ro'yxat: oxirgi bo'lgan vaqt bo'yicha ----
+            if (!full) {
+                LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
+                    items(listed, key = { it.id }) { p ->
+                        val sel = (selected as? Sel.Saved)?.p?.id == p.id
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selected = Sel.Saved(p)
+                                    focus(p.lat, p.lng)
+                                }
+                                .background(if (sel) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(kindIcon(p.kind), fontSize = 18.sp)
+                            Text(p.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                            Text(
+                                if (p.lastSeen > 0) ago(p.lastSeen) else "—",
+                                fontSize = 13.sp,
+                                color = if (System.currentTimeMillis() - p.lastSeen < 20 * 60_000L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (System.currentTimeMillis() - p.lastSeen < 20 * 60_000L) FontWeight.SemiBold else null,
+                            )
+                        }
+                    }
+                    if (places.isEmpty()) {
+                        item {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MapAction("＋ Hozirgi joy") {
+                                    uz.pat.kotib.places.GeoManager.currentLocation(
+                                        ctx,
+                                        onResult = { la, ln ->
+                                            focus(la, ln)
+                                            naming = Sel.Temp(la, ln, "")
+                                        },
+                                        onError = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() },
+                                    )
+                                }
+                                MapAction("✈ Telegramdan") { menu = true }
                             }
                         }
                     }
-                }
-            } else {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MapChip("Hammasi", filter == "ALL") { filter = "ALL" }
-                    KINDS.forEach { (k, ic) ->
-                        val n = places.count { it.kind == k }
-                        if (n > 0) MapChip("$ic $n", filter == k) { filter = if (filter == k) "ALL" else k }
-                    }
-                    if (reminders.isNotEmpty()) MapChip("🔔 ${reminders.size}", filter == "REM") { filter = if (filter == "REM") "ALL" else "REM" }
-                    MapChip("🕘", track) { track = !track }
-                }
-                if (track) {
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MapChip("‹", false) { day = day.minusDays(1) }
-                        Text(
-                            T.dayTitle(day) + " · ${visits.size}",
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .padding(horizontal = 6.dp)
-                                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                        if (day.isBefore(LocalDate.now())) MapChip("›", false) { day = day.plusDays(1) }
-                    }
+                    item { androidx.compose.foundation.layout.Spacer(Modifier.height(24.dp)) }
                 }
             }
         }
 
-        // ---- O'ng past: mening joyim ----
-        Surface(
-            onClick = {
-                val p = myLoc.myLocation
-                if (p != null) {
-                    focus(p.latitude, p.longitude)
-                } else {
-                    uz.pat.kotib.places.GeoManager.currentLocation(ctx, onResult = { la, ln -> focus(la, ln) }, onError = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() })
-                }
-            },
-            shape = CircleShape,
-            shadowElevation = 4.dp,
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = if (selected != null) 190.dp else 16.dp).size(52.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) { Text("◎", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary) }
-        }
-
-        // Xarita ma'lumotlari manbasi (litsenziya talabi)
-        Text(
-            "© OpenStreetMap",
-            fontSize = 9.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 2.dp),
-        )
-
-        // ---- Past: tanlangan joy kartasi ----
-        selected?.let { s ->
-            val me = myLoc.myLocation
-            val dist = me?.let {
-                val r = FloatArray(1)
-                Location.distanceBetween(it.latitude, it.longitude, s.lat, s.lng, r)
-                if (r[0] < 1000) "${r[0].toInt()} m" else String.format(Locale.US, "%.1f km", r[0] / 1000f)
-            }
+        // ---- Qidiruv natijalari (ustida) ----
+        if (results.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 6.dp,
                 color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 64.dp),
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            when (s) {
-                                is Sel.Saved -> kindIcon(s.p.kind)
-                                is Sel.Rem -> "🔔"
-                                is Sel.Stop -> "🕘"
-                                is Sel.Temp -> "📍"
-                            },
-                            fontSize = 22.sp,
-                        )
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(
-                                s.name.ifBlank { String.format(Locale.US, "%.5f, %.5f", s.lat, s.lng) },
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val sub = listOfNotNull(
-                                (s as? Sel.Stop)?.v?.let { T.time(it.start) + (if (it.end - it.start >= 60_000) "–" + T.time(it.end) else "") },
-                                (s as? Sel.Rem)?.r?.note?.ifBlank { null },
-                                dist,
-                            ).joinToString(" · ")
-                            if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    results.forEachIndexed { i, h ->
+                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                focus(h.lat, h.lng)
+                                selected = h.saved?.let { Sel.Saved(it) } ?: Sel.Temp(h.lat, h.lng, h.name)
+                                results = emptyList()
+                            }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(h.saved?.let { kindIcon(it.kind) } ?: "🔎", fontSize = 16.sp)
+                            Text(h.name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
                         }
-                        when (s) {
-                            is Sel.Saved -> TextButton(onClick = { editing = s.p }) { Text("✏") }
-                            is Sel.Temp, is Sel.Stop -> TextButton(onClick = { naming = Sel.Temp(s.lat, s.lng, if (s is Sel.Temp) s.name else "") }) { Text("＋", fontSize = 20.sp) }
-                            else -> {}
-                        }
-                    }
-                    Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MapAction("Yandex") { openYandex(ctx, s.lat, s.lng) }
-                        MapAction("Google") { openGoogle(ctx, s.lat, s.lng) }
-                        MapAction("🚕 Taksi") { taxi(ctx, s.lat, s.lng) }
-                        MapAction("↗") { share(ctx, s.name, s.lat, s.lng) }
                     }
                 }
             }
@@ -449,7 +522,6 @@ fun MapScreen() {
         var logOn by remember { mutableStateOf(prefs.placeLog) }
         var importing by remember { mutableStateOf(false) }
         val visitCount by remember { dao.visitCount() }.collectAsState(initial = 0)
-        var list by remember { mutableStateOf(false) }
         var history by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { menu = false },
@@ -472,7 +544,6 @@ fun MapScreen() {
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     MenuRow("🕘  Tarix") { history = true }
-                    MenuRow("☰  Ro'yxat · ${places.size}") { list = true }
                     MenuRow("＋  Hozirgi joy") {
                         uz.pat.kotib.places.GeoManager.currentLocation(
                             ctx,
@@ -502,7 +573,6 @@ fun MapScreen() {
             },
             confirmButton = { TextButton(onClick = { menu = false }) { Text("Yopish") } },
         )
-        if (list) PlacesListDialog(places) { list = false }
         if (history) VisitHistoryDialog { history = false }
     }
 
@@ -525,8 +595,11 @@ fun MapScreen() {
                     val p = SavedPlace(name = name.trim(), kind = kind, lat = t.lat, lng = t.lng)
                     naming = null
                     scope.launch {
-                        val id = withContext(Dispatchers.IO) { dao.insertSavedPlace(p) }
-                        selected = Sel.Saved(p.copy(id = id))
+                        val saved = withContext(Dispatchers.IO) {
+                            val id = dao.addPlace(p)
+                            p.copy(id = id, lastSeen = dao.lastVisitNear(p.lat, p.lng) ?: 0L)
+                        }
+                        selected = Sel.Saved(saved)
                     }
                 }) { Text("Saqlash") }
             },
@@ -564,6 +637,22 @@ fun MapScreen() {
                 }) { Text("O'chirish", color = MaterialTheme.colorScheme.error) }
             },
         )
+    }
+}
+
+/** Oxirgi bo'lgan vaqt: "Hozir", "14:20", "Kecha", "3 kun oldin", "12-dek" */
+private fun ago(ts: Long): String {
+    val now = System.currentTimeMillis()
+    if (now - ts < 20 * 60_000L) return "Hozir"
+    val d = T.toDate(ts)
+    val today = LocalDate.now()
+    val days = java.time.temporal.ChronoUnit.DAYS.between(d, today)
+    return when {
+        days == 0L -> T.time(ts)
+        days == 1L -> "Kecha"
+        days < 7 -> "$days kun oldin"
+        d.year == today.year -> "${d.dayOfMonth}-${T.months[d.monthValue - 1].lowercase().take(3)}"
+        else -> "${d.dayOfMonth}.${d.monthValue.toString().padStart(2, '0')}.${d.year}"
     }
 }
 

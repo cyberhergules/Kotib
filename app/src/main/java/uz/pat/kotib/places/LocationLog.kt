@@ -85,7 +85,11 @@ object LocationLog {
         val loc = location(ctx) ?: return
         val now = System.currentTimeMillis()
         val dao = AppDb.get(ctx).dao()
-        val place = nearest(dao.savedPlacesNow(), loc.latitude, loc.longitude)
+        val all = dao.savedPlacesNow()
+        // 1 km ichidagi barcha manzillarim — "shu yerda bo'ldim"
+        val near = all.filter { distance(it.lat, it.lng, loc.latitude, loc.longitude) <= it.radius }
+        if (near.isNotEmpty()) dao.touchPlaces(near.map { it.id }, now)
+        val place = nearest(all, loc.latitude, loc.longitude)
         val last = dao.lastVisit()
         // Shu joyda hali ham turibman — oxirgi yozuvni uzaytiramiz
         if (last != null && now - last.end < 45 * 60_000L) {

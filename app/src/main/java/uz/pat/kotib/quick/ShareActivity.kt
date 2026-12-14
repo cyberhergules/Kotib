@@ -1,5 +1,7 @@
 package uz.pat.kotib.quick
 
+import uz.pat.kotib.places.addPlace
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -220,7 +222,7 @@ class ShareActivity : ComponentActivity() {
                                     val pt = point ?: return@OutlinedButton
                                     scope.launch {
                                         withContext(Dispatchers.IO) {
-                                            AppDb.get(applicationContext).dao().insertSavedPlace(
+                                            AppDb.get(applicationContext).dao().addPlace(
                                                 uz.pat.kotib.data.SavedPlace(name = title.trim(), kind = k, lat = pt.lat, lng = pt.lng),
                                             )
                                         }
