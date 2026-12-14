@@ -208,7 +208,7 @@ fun MapScreen() {
             }
         }
     }
-    // OpenStreetMap; tungi rejimda ranglar teskari qilinadi (suv ko'k, yo'llar och bo'lib qoladi)
+    // OpenStreetMap; tungi rejimda biroz xiralashtiriladi
     LaunchedEffect(dark) {
         map.setTileSource(TileSourceFactory.MAPNIK)
         map.overlayManager.tilesOverlay.setColorFilter(if (dark) darkFilter() else null)
@@ -618,27 +618,13 @@ private fun createMap(ctx: Context): MapView {
     }
 }
 
-/** Tungi xarita: ranglarni teskari qilib, tusni 180° buramiz — fon qora, suv ko'k, yo'llar och */
+/**
+ * Tungi xarita: biroz xiralashtirilgan va rangi sustlashtirilgan oddiy xarita.
+ * (Ranglarni teskari qilish yo'llarni fon bilan qo'shib yuboradi — ko'rinmay qoladi.)
+ */
 private fun darkFilter(): ColorMatrixColorFilter {
-    val m = ColorMatrix(
-        floatArrayOf(
-            -1f, 0f, 0f, 0f, 255f,
-            0f, -1f, 0f, 0f, 255f,
-            0f, 0f, -1f, 0f, 255f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    )
-    m.postConcat(
-        ColorMatrix(
-            floatArrayOf(
-                -0.574f, 1.43f, 0.144f, 0f, 0f,
-                0.426f, 0.43f, 0.144f, 0f, 0f,
-                0.426f, 1.43f, -0.856f, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
-            ),
-        ),
-    )
-    m.postConcat(ColorMatrix().apply { setScale(0.85f, 0.85f, 0.9f, 1f) })
+    val m = ColorMatrix().apply { setSaturation(0.75f) }
+    m.postConcat(ColorMatrix().apply { setScale(0.7f, 0.7f, 0.72f, 1f) })
     return ColorMatrixColorFilter(m)
 }
 
