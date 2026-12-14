@@ -87,6 +87,26 @@ object Reports {
         }
     }.trim()
 
+    /** Telegram botingizga: qisqa matn, barcha skrinshotlar (har birining ostida sana va summa) va PDF */
+    fun telegram(ctx: Context, d: Data) {
+        val p = Prefs(ctx)
+        val token = p.tgToken
+        val chat = p.tgChat
+        if (token.isBlank() || chat == 0L) throw IllegalStateException("Telegram ulanmagan (Sozlamalar → Telegram)")
+        uz.pat.kotib.util.Telegram.sendText(token, chat, text(d))
+        if (d.includeTrips) {
+            val photos = d.trips.flatMap { t ->
+                val cap = "${T.toDate(t.timestamp).format(dmy)} ${T.time(t.timestamp)} — ${t.amount.som()}" +
+                    (if (t.route.isNotBlank()) " — ${t.route}" else "")
+                t.imageList().mapNotNull { path ->
+                    uz.pat.kotib.sync.DataSync.compress(path)?.let { uz.pat.kotib.util.Telegram.Photo(it, cap) }
+                }
+            }
+            uz.pat.kotib.util.Telegram.sendPhotos(token, chat, photos)
+        }
+        uz.pat.kotib.util.Telegram.sendDocument(token, chat, pdf(ctx, d), title(d))
+    }
+
     /** Jadval va skrinshotlar bilan PDF */
     fun pdf(ctx: Context, d: Data): File {
         val doc = PdfDocument()

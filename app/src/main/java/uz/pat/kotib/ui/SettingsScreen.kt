@@ -331,6 +331,61 @@ fun SettingsScreen() {
         }
 
         // ---------------- Notion ----------------
+        Collapsible("✈ Telegram" + if (prefs.tgChat != 0L) " · ✓" else "", false) {
+        var tgToken by remember { mutableStateOf(prefs.tgToken) }
+        var tgBot by remember { mutableStateOf(prefs.tgBot) }
+        var tgChat by remember { mutableStateOf(prefs.tgChat) }
+        var tgBusy by remember { mutableStateOf(false) }
+        var tgMsg by remember { mutableStateOf("") }
+        OutlinedTextField(
+            value = tgToken,
+            onValueChange = {
+                tgToken = it.trim()
+                prefs.tgToken = tgToken
+                tgChat = 0L
+                prefs.tgChat = 0L
+            },
+            label = { Text("Bot kaliti") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = tgToken.contains(":") && !tgBusy, onClick = {
+                tgBusy = true
+                scope.launch {
+                    try {
+                        val name = withContext(Dispatchers.IO) { uz.pat.kotib.util.Telegram.botName(tgToken) }
+                        tgBot = name
+                        prefs.tgBot = name
+                        val chat = withContext(Dispatchers.IO) { uz.pat.kotib.util.Telegram.findChat(tgToken) }
+                        if (chat != null) {
+                            tgChat = chat
+                            prefs.tgChat = chat
+                            withContext(Dispatchers.IO) { uz.pat.kotib.util.Telegram.sendText(tgToken, chat, "Kotib ulandi ✓") }
+                            tgMsg = ""
+                        } else {
+                            tgMsg = "@$name → Start, keyin yana bosing"
+                        }
+                    } catch (e: Exception) {
+                        tgMsg = e.message ?: "Xato"
+                    } finally {
+                        tgBusy = false
+                    }
+                }
+            }) { Text(if (tgBusy) "…" else if (tgChat != 0L) "Qayta ulash" else "Ulash") }
+            if (tgBot.isNotBlank() && tgChat == 0L) {
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    Perms.open(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/$tgBot")))
+                }) { Text("@$tgBot") }
+            }
+            if (tgChat != 0L) Text("✓ @$tgBot", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        }
+        if (tgMsg.isNotBlank()) {
+            Text(tgMsg, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        }
+
         Collapsible("Notion (kompyuter bilan)", false) {
         var nToken by remember { mutableStateOf(prefs.notionToken) }
         var nResult by remember { mutableStateOf(prefs.notionLastResult) }

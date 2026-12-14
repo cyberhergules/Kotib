@@ -381,6 +381,22 @@ fun ReportDialog(month: YearMonth, defaultWork: Boolean, defaultTrips: Boolean, 
     var trips by remember { mutableStateOf(defaultTrips) }
     var busy by remember { mutableStateOf(false) }
 
+    fun toTelegram() {
+        prefs.employeeName = name.trim()
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { Reports.telegram(ctx, Reports.load(ctx, month, work, trips)) }
+                Toast.makeText(ctx, "✈ Telegramga yuborildi", Toast.LENGTH_SHORT).show()
+                onDismiss()
+            } catch (e: Exception) {
+                Toast.makeText(ctx, "Telegram: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun send(pdf: Boolean) {
         prefs.employeeName = name.trim()
         busy = true
@@ -408,7 +424,12 @@ fun ReportDialog(month: YearMonth, defaultWork: Boolean, defaultTrips: Boolean, 
                     Checkbox(checked = trips, onCheckedChange = { trips = it })
                     Text("Ish yo'li harajatlari (taksi)")
                 }
-                if (busy) Text("Tayyorlanmoqda…", modifier = Modifier.padding(top = 6.dp))
+                androidx.compose.material3.Button(
+                    enabled = !busy && (work || trips),
+                    onClick = { toTelegram() },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) { Text(if (prefs.tgChat != 0L) "✈ Telegram · @${prefs.tgBot}" else "✈ Telegram") }
+                if (busy) Text("Yuborilmoqda…", modifier = Modifier.padding(top = 6.dp))
             }
         },
         confirmButton = {

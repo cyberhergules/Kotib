@@ -131,6 +131,17 @@ class Prefs(context: Context) {
         get() = sp.getString("notionLastResult", "") ?: ""
         set(v) = sp.edit().putString("notionLastResult", v).apply()
 
+    /** O'z Telegram botingiz: kalit, nomi va sizning chatingiz */
+    var tgToken: String
+        get() = sp.getString("tg_token", "") ?: ""
+        set(v) = sp.edit().putString("tg_token", v.trim()).apply()
+    var tgBot: String
+        get() = sp.getString("tg_bot", "") ?: ""
+        set(v) = sp.edit().putString("tg_bot", v).apply()
+    var tgChat: Long
+        get() = sp.getLong("tg_chat", 0L)
+        set(v) = sp.edit().putLong("tg_chat", v).apply()
+
     /** Ovozni tushunish uchun Google Gemini API kaliti (aistudio.google.com) */
     var geminiKey: String
         get() = sp.getString("geminiKey", "") ?: ""
