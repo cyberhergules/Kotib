@@ -96,6 +96,10 @@ class UsageGuardService : Service() {
     private var fg: String? = null
     private var lastQuery = 0L
     private var lastLaunch = 0L
+    /** Tungi tanaffus: chalg'ituvchi ilovalarda ketma-ket o'tgan vaqt (ms) */
+    private var breakUsed = 0L
+    private var prevFocus = false
+    private var lastFocusTick = 0L
     private var lastLimits = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -161,11 +165,37 @@ class UsageGuardService : Service() {
             }
         }
 
-        val p = fg ?: return
-        if (p == packageName || p !in prefs.focusApps) return
+        val p = fg
+        val wasFocus = prevFocus
+        val dt = if (wasFocus) (now - lastFocusTick).coerceIn(0L, 5_000L) else 0L
+        prevFocus = p != null && p != packageName && p in prefs.focusApps
+        lastFocusTick = now
+        if (p == null || !prevFocus) return
         val bed = Focus.inBedtime(prefs)
-        if (!bed && !prefs.pauseOn) return
         val grant = prefs.grantUntil(p)
+
+        // ---- Tungi tanaffus: har N daqiqa ishlatgandan keyin M daqiqa yopiq ----
+        if (Focus.inBreakWindow(prefs) && !(bed && now >= grant)) {
+            if (now < prefs.breakUntil) {
+                if (now - lastLaunch >= 4_000L) {
+                    lastLaunch = now
+                    startActivity(FocusActivity.intent(this, p, FocusActivity.MODE_BREAK))
+                }
+                return
+            }
+            breakUsed += dt
+            if (breakUsed >= prefs.breakEvery * 60_000L) {
+                breakUsed = 0L
+                prefs.breakUntil = now + prefs.breakLen * 60_000L
+                lastLaunch = now
+                startActivity(FocusActivity.intent(this, p, FocusActivity.MODE_BREAK))
+                return
+            }
+        } else if (!Focus.inBreakWindow(prefs)) {
+            breakUsed = 0L
+        }
+
+        if (!bed && !prefs.pauseOn) return
         if (now < grant) return
         if (now - lastLaunch < 4_000L) return
         val mode = when {

@@ -57,7 +57,15 @@ object Focus {
         "video.like", "com.pinterest", "com.reddit.frontpage", "com.instagram.barcelona", "com.likee.video",
     )
 
-    fun active(p: Prefs) = p.focusApps.isNotEmpty() && (p.bedOn || p.pauseOn)
+    fun active(p: Prefs) = p.focusApps.isNotEmpty() && (p.bedOn || p.pauseOn || p.breakOn)
+
+    /** Tungi tanaffus oralig'i (masalan 00:00–06:00) */
+    fun inBreakWindow(p: Prefs, now: LocalTime = LocalTime.now()): Boolean {
+        if (!p.breakOn) return false
+        val s = t(p.breakStart)
+        val e = t(p.breakEnd)
+        return if (s <= e) now >= s && now < e else now >= s || now < e
+    }
 
     private fun t(s: String): LocalTime = try { LocalTime.parse(s) } catch (_: Exception) { LocalTime.MIDNIGHT }
 
@@ -134,6 +142,7 @@ class FocusActivity : ComponentActivity() {
         const val MODE_PAUSE = "pause"
         const val MODE_SESSION = "session"
         const val MODE_BED = "bed"
+        const val MODE_BREAK = "break"
 
         fun intent(ctx: Context, pkg: String, mode: String): Intent =
             Intent(ctx, FocusActivity::class.java)
@@ -165,6 +174,7 @@ class FocusActivity : ComponentActivity() {
             override fun handleOnBackPressed() = goHome()
         })
         val wait = when (mode) {
+            MODE_BREAK -> ((prefs.breakUntil - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(1)
             MODE_BED -> 30
             MODE_SESSION -> 5
             else -> prefs.pauseSeconds
@@ -184,6 +194,40 @@ class FocusActivity : ComponentActivity() {
                         delay(1000)
                         left--
                     }
+                }
+                if (mode == MODE_BREAK) {
+                    // Tanaffus: faqat taymer, o'tkazib yuborib bo'lmaydi
+                    Surface(Modifier.fillMaxSize(), color = Color(0xFF101626)) {
+                        Column(
+                            Modifier.fillMaxSize().padding(32.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(label, fontSize = 16.sp, color = Color(0xFF8C96AA))
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "${left / 60}:${(left % 60).toString().padStart(2, '0')}",
+                                fontSize = 72.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            Spacer(Modifier.height(40.dp))
+                            if (left > 0) {
+                                Button(onClick = { goHome() }, modifier = Modifier.fillMaxWidth().height(58.dp)) {
+                                    Text("Chiqish", fontSize = 18.sp)
+                                }
+                            } else {
+                                Button(onClick = { openApp(pkg) }, modifier = Modifier.fillMaxWidth().height(58.dp)) {
+                                    Text("Davom etish", fontSize = 18.sp)
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedButton(onClick = { goHome() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                                    Text("Yotaman")
+                                }
+                            }
+                        }
+                    }
+                    return@KotibTheme
                 }
                 val bg = if (mode == MODE_BED) Color(0xFF101626) else MaterialTheme.colorScheme.surface
                 Surface(Modifier.fillMaxSize(), color = bg) {

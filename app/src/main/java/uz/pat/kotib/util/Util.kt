@@ -247,6 +247,27 @@ class Prefs(context: Context) {
         get() = sp.getInt("session_min", 15)
         set(v) = sp.edit().putInt("session_min", v).apply()
 
+    /** Tungi tanaffus: shu oraliqda har [breakEvery] daqiqa ishlatgandan keyin [breakLen] daqiqa yopiladi */
+    var breakOn: Boolean
+        get() = sp.getBoolean("break_on", false)
+        set(v) = sp.edit().putBoolean("break_on", v).apply()
+    var breakStart: String
+        get() = sp.getString("break_start", "00:00") ?: "00:00"
+        set(v) = sp.edit().putString("break_start", v).apply()
+    var breakEnd: String
+        get() = sp.getString("break_end", "06:00") ?: "06:00"
+        set(v) = sp.edit().putString("break_end", v).apply()
+    var breakEvery: Int
+        get() = sp.getInt("break_every", 10)
+        set(v) = sp.edit().putInt("break_every", v).apply()
+    var breakLen: Int
+        get() = sp.getInt("break_len", 1)
+        set(v) = sp.edit().putInt("break_len", v).apply()
+    /** Tanaffus tugaydigan vaqt (ms) */
+    var breakUntil: Long
+        get() = sp.getLong("break_until", 0L)
+        set(v) = sp.edit().putLong("break_until", v).apply()
+
     fun grantUntil(pkg: String): Long = sp.getLong("grant_$pkg", 0L)
     fun grant(pkg: String, minutes: Int) = sp.edit().putLong("grant_$pkg", System.currentTimeMillis() + minutes * 60_000L).apply()
     fun counter(key: String): Int = sp.getInt("cnt_$key", 0)

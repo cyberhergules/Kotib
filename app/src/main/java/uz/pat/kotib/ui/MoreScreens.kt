@@ -456,6 +456,11 @@ private fun FocusSection(usage: Map<String, Long>, tick: Int) {
     var pauseOn by remember { mutableStateOf(prefs.pauseOn) }
     var pauseSec by remember { mutableIntStateOf(prefs.pauseSeconds) }
     var session by remember { mutableIntStateOf(prefs.sessionMinutes) }
+    var breakOn by remember { mutableStateOf(prefs.breakOn) }
+    var breakStart by remember { mutableStateOf(prefs.breakStart) }
+    var breakEnd by remember { mutableStateOf(prefs.breakEnd) }
+    var breakEvery by remember { mutableIntStateOf(prefs.breakEvery) }
+    var breakLen by remember { mutableIntStateOf(prefs.breakLen) }
     var picking by remember { mutableStateOf(false) }
     var night by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(tick, apps) {
@@ -515,6 +520,33 @@ private fun FocusSection(usage: Map<String, Long>, tick: Int) {
                     val t = bedEnd.split(":")
                     TimePickerDialog(ctx, { _, h, m -> bedEnd = T.hm(h, m); prefs.bedEnd = bedEnd }, t[0].toInt(), t[1].toInt(), true).show()
                 }
+            }
+        }
+
+        // ---- Tungi tanaffus ----
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("⏳ Tanaffus", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("$breakStart–$breakEnd · har $breakEvery daq → $breakLen daq", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = breakOn, onCheckedChange = { breakOn = it; prefs.breakOn = it; restart() })
+        }
+        if (breakOn) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                Pill(breakStart, false) {
+                    val t = breakStart.split(":")
+                    TimePickerDialog(ctx, { _, h, m -> breakStart = T.hm(h, m); prefs.breakStart = breakStart }, t[0].toInt(), t[1].toInt(), true).show()
+                }
+                Pill(breakEnd, false) {
+                    val t = breakEnd.split(":")
+                    TimePickerDialog(ctx, { _, h, m -> breakEnd = T.hm(h, m); prefs.breakEnd = breakEnd }, t[0].toInt(), t[1].toInt(), true).show()
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(5, 10, 15, 20).forEach { v -> Pill("$v daq", breakEvery == v) { breakEvery = v; prefs.breakEvery = v } }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(1, 2, 3, 5).forEach { v -> Pill("⏸ $v daq", breakLen == v) { breakLen = v; prefs.breakLen = v } }
             }
         }
 
