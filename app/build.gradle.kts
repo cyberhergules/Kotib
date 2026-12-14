@@ -13,8 +13,8 @@ android {
         applicationId = "uz.pat.kotib"
         minSdk = 29
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.9.17"
+        versionCode = 28
+        versionName = "0.9.18"
     }
 
     // Bitta doimiy kalit: yangi versiyani eskisining ustidan o'rnatish mumkin bo'lsin

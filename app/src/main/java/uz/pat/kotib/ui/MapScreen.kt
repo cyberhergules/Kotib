@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.location.Geocoder
@@ -67,7 +69,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -165,7 +167,16 @@ fun MapScreen() {
             }
         })
     }
-    val myLoc = remember { MyLocationNewOverlay(GpsMyLocationProvider(ctx), map) }
+    val myLoc = remember {
+        MyLocationNewOverlay(GpsMyLocationProvider(ctx), map).apply {
+            // Sariq odamcha o'rniga ko'k nuqta
+            val dot = meDot(ctx)
+            setPersonIcon(dot)
+            setDirectionIcon(dot)
+            setPersonAnchor(0.5f, 0.5f)
+            setDirectionAnchor(0.5f, 0.5f)
+        }
+    }
 
     // Xarita hayot sikli
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -197,7 +208,11 @@ fun MapScreen() {
             }
         }
     }
-    LaunchedEffect(dark) { map.setTileSource(tiles(dark)) }
+    // OpenStreetMap; tungi rejimda ranglar teskari qilinadi (suv ko'k, yo'llar och bo'lib qoladi)
+    LaunchedEffect(dark) {
+        map.setTileSource(TileSourceFactory.MAPNIK)
+        map.overlayManager.tilesOverlay.setColorFilter(if (dark) darkFilter() else null)
+    }
     // Birinchi ochilishda: uy (yoki ish) atrofi
     var centered by remember { mutableStateOf(false) }
     LaunchedEffect(places) {
@@ -366,7 +381,7 @@ fun MapScreen() {
 
         // Xarita ma'lumotlari manbasi (litsenziya talabi)
         Text(
-            "© OpenStreetMap · CARTO",
+            "© OpenStreetMap",
             fontSize = 9.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 2.dp),
@@ -603,13 +618,46 @@ private fun createMap(ctx: Context): MapView {
     }
 }
 
-/** CARTO xarita qatlamlari (OpenStreetMap asosida, kalit talab qilmaydi): kunduzgi va tungi */
-private fun tiles(dark: Boolean) = XYTileSource(
-    if (dark) "CartoDark" else "CartoVoyager",
-    0, 19, 256, ".png",
-    arrayOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/" + if (dark) "dark_all/" else "rastertiles/voyager/" }.toTypedArray(),
-    "© OpenStreetMap contributors © CARTO",
-)
+/** Tungi xarita: ranglarni teskari qilib, tusni 180° buramiz — fon qora, suv ko'k, yo'llar och */
+private fun darkFilter(): ColorMatrixColorFilter {
+    val m = ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    )
+    m.postConcat(
+        ColorMatrix(
+            floatArrayOf(
+                -0.574f, 1.43f, 0.144f, 0f, 0f,
+                0.426f, 0.43f, 0.144f, 0f, 0f,
+                0.426f, 1.43f, -0.856f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
+    m.postConcat(ColorMatrix().apply { setScale(0.85f, 0.85f, 0.9f, 1f) })
+    return ColorMatrixColorFilter(m)
+}
+
+/** Mening joyim: oq hoshiyali ko'k nuqta */
+private fun meDot(ctx: Context): Bitmap {
+    val d = ctx.resources.displayMetrics.density
+    val size = (22 * d).toInt()
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val r = size / 2f
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    p.color = 0x40000000
+    c.drawCircle(r, r + d, r - d, p)
+    p.color = android.graphics.Color.WHITE
+    c.drawCircle(r, r, r - d, p)
+    p.color = 0xFF1A73E8.toInt()
+    c.drawCircle(r, r, r - 4 * d, p)
+    return bmp
+}
 
 private fun marker(map: MapView, lat: Double, lng: Double, icon: BitmapDrawable, onClick: () -> Unit) =
     Marker(map).apply {
