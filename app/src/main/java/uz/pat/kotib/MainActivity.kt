@@ -136,7 +136,8 @@ class MainActivity : ComponentActivity() {
         val current = if (screen in SUB) SCREEN_MORE else screen
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             AppBackground()
-            Scaffold(containerColor = Color.Transparent) { padding ->
+            // Shaffof fonda matn rangi o'zi aniqlanmaydi (qora bo'lib qoladi) — tungi rejimda oq bo'lishi uchun aniq beramiz
+            Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
                 // pastdagi suzuvchi panel uchun joy
                 Box(Modifier.fillMaxSize().padding(padding).padding(bottom = 78.dp)) {
                     Column(Modifier.fillMaxSize()) {
