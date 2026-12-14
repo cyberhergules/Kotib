@@ -192,8 +192,7 @@ fun TripsTab() {
         if (trips.isEmpty()) {
             item {
                 Text(
-                    "Yandex Go → Profil → Safarlar tarixi bo'limidan ish vaqtidagi safarlarning skrinshotini oling va " +
-                        "\"📷 Skrinshotlardan\" tugmasi bilan bir yo'la qo'shing. Kotib summani o'zi o'qishga harakat qiladi.",
+                    "Safar yo'q",
                     modifier = Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -409,12 +408,6 @@ fun ReportDialog(month: YearMonth, defaultWork: Boolean, defaultTrips: Boolean, 
                     Checkbox(checked = trips, onCheckedChange = { trips = it })
                     Text("Ish yo'li harajatlari (taksi)")
                 }
-                Text(
-                    "PDF — jadval va skrinshotlar bilan bitta fayl. Matn — Telegram'ga tez yuborish uchun.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
                 if (busy) Text("Tayyorlanmoqda…", modifier = Modifier.padding(top = 6.dp))
             }
         },

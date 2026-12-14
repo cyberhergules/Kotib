@@ -169,7 +169,7 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
                 items(uncat.take(20), key = { "u" + it.id }) { e ->
                     ListRow(
                         title = e.merchant,
-                        sub = "${T.dayTitle(T.toDate(e.timestamp))} ${T.time(e.timestamp)} · ${prefs.cardLabel(e.card)} · bosing va tanlang",
+                        sub = "${T.dayTitle(T.toDate(e.timestamp))} ${T.time(e.timestamp)} · ${prefs.cardLabel(e.card)}",
                         leading = "❔",
                         trailing = "−" + e.amount.som(),
                         trailingColor = ExpenseRed,
@@ -194,7 +194,7 @@ fun MoneyScreen(addRequest: Boolean, onAddHandled: () -> Unit) {
             if (list.isEmpty()) {
                 item {
                     Text(
-                        "Bu oyda yozuv yo'q. Karta SMS'lari avtomatik tushadi, naqd harajatni pastdagi tugma bilan qo'shing.",
+                        "Bu oyda yozuv yo'q",
                         modifier = Modifier.padding(16.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -312,9 +312,8 @@ fun ExpenseDialog(
                 if (initial == null) {
                     VoiceHoldButton(
                         mode = uz.pat.kotib.voice.VoiceInbox.MODE_MONEY,
-                        hint = "«yo'l haqqi uchun 35 ming so'm chiqim»",
                         onQueued = onDismiss,
-                        modifier = Modifier.padding(bottom = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

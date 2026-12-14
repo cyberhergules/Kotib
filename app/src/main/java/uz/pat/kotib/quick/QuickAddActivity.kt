@@ -210,11 +210,9 @@ class QuickAddActivity : ComponentActivity() {
             Column {
                 uz.pat.kotib.ui.VoiceHoldButton(
                     mode = uz.pat.kotib.voice.VoiceInbox.MODE_MONEY,
-                    hint = "«yo'l haqqi uchun 35 ming so'm chiqim»",
                     onQueued = close,
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 )
-                Text("Nimaga sarfladingiz?", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Spacer(Modifier.height(10.dp))
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                     CategoryTiles(categories + Category(DEBT, "🤝", 999)) { category = it.name }
@@ -535,9 +533,8 @@ class QuickAddActivity : ComponentActivity() {
         Column {
             uz.pat.kotib.ui.VoiceHoldButton(
                 mode = uz.pat.kotib.voice.VoiceInbox.MODE_TASK,
-                hint = "«ertaga 10:00 da uchrashuv, 9:00 da eslatilsin»",
                 onQueued = close,
-                modifier = Modifier.padding(bottom = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             )
             OutlinedTextField(
                 value = title,

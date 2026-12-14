@@ -376,7 +376,7 @@ fun SettingsScreen() {
         )
         Text(
             (if (prefs.geminiModel.isNotBlank() && gKey.isNotBlank()) "Ishlayapti · ${prefs.geminiModel}. " else "") +
-                "Ovoz matnga aylantirish uchun Google'ga yuboriladi; bepul kalitda Google undan o'z xizmatlarini yaxshilashda foydalanishi mumkin.",
+                "Ovoz Google'ga yuboriladi.",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -559,12 +559,6 @@ private fun CardsEditor(prefs: Prefs) {
         var manual by remember { mutableStateOf(if (prefs.fxManual("USD") > 0) prefs.fxManual("USD").toLong().toString() else "") }
         var status by remember { mutableStateOf("") }
         Text("Visa / Mastercard: dollar kursi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
-        Text(
-            "Dollardagi to'lov so'mga o'giriladi (Markaziy bank kursi yoki qo'lda).",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = manual,
@@ -711,11 +705,5 @@ private fun SalarySection(prefs: Prefs) {
                 }
             }
         }
-        Text(
-            "Dam yoki bayram kuniga to'g'ri kelsa — oldingi ish kuni (15-yakshanba → 13-juma).",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
     }
 }

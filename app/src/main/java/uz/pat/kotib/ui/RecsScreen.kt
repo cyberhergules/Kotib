@@ -113,12 +113,6 @@ fun RecsScreen() {
                 }
             }
         }
-        Text(
-            "Har juma kechqurun dam olish kunlari uchun eslatma keladi. Keyingi versiyada aniq afishani avtomatik yig'ib beradigan qilamiz.",
-            modifier = Modifier.padding(16.dp),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(24.dp))
     }
 }

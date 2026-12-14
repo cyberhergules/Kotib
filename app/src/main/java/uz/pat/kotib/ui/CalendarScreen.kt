@@ -560,7 +560,7 @@ private fun WorkDayDialog(
                 Text(
                     when {
                         hourlyOk -> "${fmtHours(hourlyHours)} soat" + (if (end!! < start!!) " · tugashi ertasi kuni" else "")
-                        else -> "Masalan: 1800 va 2100 deb tering. Bo'sh qoldirsangiz — faqat to'liq kun."
+                        else -> ""
                     },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -369,7 +371,7 @@ fun TasksScreen() {
             if (list.isEmpty()) {
                 item(key = "habit_empty") {
                     Text(
-                        "Har kuni qilinadigan ishlar (masalan: onamga tel, sport). Qo'shishda muddatdan \"↻ Har kuni\" ni tanlang yoki \"+ Har kungi\" ni bosing.",
+                        "Har kungi vazifa yo'q",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp),
@@ -486,6 +488,7 @@ fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 /** Vazifani to'liq tahrirlash oynasi */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskEditDialog(
     initial: Task,
@@ -524,28 +527,24 @@ fun TaskEditDialog(
         onDismissRequest = { if (!recording) cancel(onDismiss) },
         title = { Text(if (initial.id == 0L) "Yangi vazifa" else "Vazifa") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (initial.id == 0L) {
                     VoiceHoldButton(
                         mode = uz.pat.kotib.voice.VoiceInbox.MODE_TASK,
-                        hint = "«ertaga 10:00 da uchrashuv, 9:00 da eslatilsin»",
                         onQueued = { cancel(onDismiss) },
-                        modifier = Modifier.padding(bottom = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                OutlinedTextField(title, { title = it }, label = { Text("Nima qilish kerak?") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(note, { note = it }, label = { Text("Izoh") }, modifier = Modifier.fillMaxWidth())
-
-                if (!HabitOps.isRoutineRepeat(repeat)) {
-                    SubLabel("Qo'shimcha: rasm, video, ovoz")
-                    AttachmentEditor(files = files, onFiles = { files = it }, added = added, onRecording = { recording = it })
+                Column {
+                    OutlinedTextField(title, { title = it }, placeholder = { Text("Vazifa") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(note, { note = it }, placeholder = { Text("Izoh") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 }
 
-                SubLabel("Muddat")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val today = LocalDate.now()
-                    val routine = HabitOps.isRoutineRepeat(repeat)
-                    fun plain() { if (routine) repeat = "" }
+                // Kun
+                val today = LocalDate.now()
+                val routine = HabitOps.isRoutineRepeat(repeat)
+                fun plain() { if (routine) repeat = "" }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Pill("Bugun", date == today.toString() && !routine) { date = today.toString(); plain() }
                     Pill("Ertaga", date == today.plusDays(1).toString() && !routine) { date = today.plusDays(1).toString(); plain() }
                     Pill("↻ Har kuni", routine) {
@@ -554,74 +553,80 @@ fun TaskEditDialog(
                     }
                     val d = date
                     val custom = !routine && d != null && d != today.toString() && d != today.plusDays(1).toString()
-                    Pill(if (custom && d != null) "📅 " + TaskOps.dateLabel(d, null) else "📅 Sana…", custom) {
+                    Pill(if (custom && d != null) "📅 " + TaskOps.dateLabel(d, null) else "📅", custom) {
                         val b = d?.let { LocalDate.parse(it) } ?: today
                         DatePickerDialog(ctx, { _, y, m, dd -> date = LocalDate.of(y, m + 1, dd).toString(); plain() }, b.year, b.monthValue - 1, b.dayOfMonth).show()
                     }
-                    Pill("Sanasiz", d == null) { date = null; time = null; repeat = "" }
+                    Pill("Sanasiz", d == null) { date = null; time = null; remind = null; repeat = "" }
                 }
-                if (HabitOps.isRoutineRepeat(repeat)) {
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (routine) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill("Har kuni", repeat == "DAILY") { repeat = "DAILY" }
-                        Pill("Faqat ish kunlari", repeat == "WORKDAYS") { repeat = "WORKDAYS" }
+                        Pill("Ish kunlari", repeat == "WORKDAYS") { repeat = "WORKDAYS" }
                     }
-                    Text(
-                        "Har kuni ro'yxatda turadi, har kuni \"qildim\" deb belgilaysiz. Kalendarda qaysi kuni qilgan-qilmaganingiz ko'rinadi.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
                 }
+
+                // Vaqt va eslatma
                 if (date != null) {
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Pill(time?.let { "⏰ $it" } ?: "⏰ Eslatma vaqti", time != null) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Pill(time?.let { "⏰ $it" } ?: "⏰", time != null) {
                             val cur = time?.split(":")
                             TimePickerDialog(ctx, { _, h, m -> time = T.hm(h, m) }, cur?.getOrNull(0)?.toIntOrNull() ?: 9, cur?.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
                         }
                         if (time != null) {
-                            // Vaqtidan oldin eslatish (masalan uchrashuv 10:00, eslatma 9:00)
-                            Pill(remind?.let { "🔔 $it da" } ?: "🔔 Oldinroq", remind != null) {
+                            // Vaqtidan oldin eslatish (uchrashuv 10:00, eslatma 9:00)
+                            Pill(remind?.let { "🔔 $it" } ?: "🔔", remind != null) {
                                 val cur = (remind ?: time)?.split(":")
                                 TimePickerDialog(ctx, { _, h, m -> remind = T.hm(h, m).takeIf { it != time } }, cur?.getOrNull(0)?.toIntOrNull() ?: 9, cur?.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
                             }
-                            Pill("Eslatmasiz", false) {
+                            Pill("✕", false) {
                                 time = null
                                 remind = null
                             }
                         }
                     }
                 }
-                if (!HabitOps.isRoutineRepeat(repeat)) {
-                    SubLabel("Takrorlash")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+
+                // Takrorlash
+                if (!routine) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         TaskOps.REPEATS.filter { !HabitOps.isRoutineRepeat(it.first) }.forEach { (k, label) ->
-                            Pill(if (k.isEmpty()) label else "↻ $label", repeat == k) {
+                            Pill(if (k.isEmpty()) "Bir marta" else "↻ $label", repeat == k) {
                                 repeat = k
-                                if (k.isNotEmpty() && date == null) date = LocalDate.now().toString()
+                                if (k.isNotEmpty() && date == null) date = today.toString()
                             }
                         }
                     }
                 }
 
-                SubLabel("Muhimlik")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Muhimlik
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Pill("Oddiy", priority == 0) { priority = 0 }
                     Pill("🟠 O'rta", priority == 1) { priority = 1 }
                     Pill("🔴 Muhim", priority == 2) { priority = 2 }
                 }
 
-                SubLabel("Teg")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill("Yo'q", project.isBlank()) { project = "" }
-                    tags.forEach { tg -> Pill(tg, project == tg) { project = tg } }
+                // Teg
+                var newTag by remember { mutableStateOf(false) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pill("Tegsiz", project.isBlank()) { project = "" }
+                    (tags + listOfNotNull(project.takeIf { it.isNotBlank() && it !in tags })).forEach { tg -> Pill(tg, project == tg) { project = tg } }
+                    Pill("+", newTag) { newTag = !newTag }
                 }
-                OutlinedTextField(
-                    project,
-                    { project = it.take(20) },
-                    label = { Text("yoki yangi teg") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
+                if (newTag) {
+                    OutlinedTextField(
+                        project,
+                        { project = it.take(20) },
+                        placeholder = { Text("Teg") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                // Rasm, video, ovozli yozuv
+                if (!routine) {
+                    AttachmentEditor(files = files, onFiles = { files = it }, added = added, onRecording = { recording = it })
+                }
             }
         },
         confirmButton = {
@@ -651,7 +656,4 @@ fun TaskEditDialog(
     )
 }
 
-@Composable
-private fun SubLabel(text: String) {
-    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-}
+

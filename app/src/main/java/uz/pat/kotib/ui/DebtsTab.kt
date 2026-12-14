@@ -81,7 +81,7 @@ fun DebtsTab() {
             if (people.isEmpty()) {
                 item {
                     Text(
-                        "Hali qarz yozuvi yo'q. \"+ Qarz\" tugmasi bilan kimga qarz berganingiz yoki kimdan olganingizni yozing.",
+                        "Qarz yozuvi yo'q",
                         modifier = Modifier.padding(16.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

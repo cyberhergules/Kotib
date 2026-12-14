@@ -125,14 +125,6 @@ fun PlacesScreen(nav: (String) -> Unit) {
                 }
             }
             item {
-                Text(
-                    "💡 Infinix telefonlarda eslatma kechikmasligi uchun Sozlamalarda batareya cheklovini o'chiring.",
-                    modifier = Modifier.padding(16.dp),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            item {
                 TextButton(onClick = { nav(MainActivity.SCREEN_SETTINGS) }, modifier = Modifier.padding(start = 8.dp)) {
                     Text("Sozlamalarga o'tish")
                 }

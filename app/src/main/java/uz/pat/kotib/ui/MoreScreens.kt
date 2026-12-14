@@ -68,21 +68,22 @@ import uz.pat.kotib.widget.KotibWidget
 
 @Composable
 fun MoreScreen(nav: (String) -> Unit) {
+    val ctx = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Yana")
-        ListRow("Budilnik", "Uyg'otish va eslatmalar", "⏰", onClick = { nav(MainActivity.SCREEN_ALARMS) })
+        ListRow("Budilnik", null, "⏰", onClick = { nav(MainActivity.SCREEN_ALARMS) })
         HorizontalDivider()
-        ListRow("Joy eslatmalari", "Biror joyga borganda eslatish", "📍", onClick = { nav(MainActivity.SCREEN_PLACES) })
+        ListRow("Joy eslatmalari", null, "📍", onClick = { nav(MainActivity.SCREEN_PLACES) })
         HorizontalDivider()
-        ListRow("Ijtimoiy tarmoqlar", "Pauza, uyqu vaqti, kunlik limitlar", "📵", onClick = { nav(MainActivity.SCREEN_LIMITS) })
+        ListRow("Ijtimoiy tarmoqlar", null, "📵", onClick = { nav(MainActivity.SCREEN_LIMITS) })
         HorizontalDivider()
-        ListRow("Dam olish tavsiyalari", "Kino, ko'rgazma, shourumlar", "🎬", onClick = { nav(MainActivity.SCREEN_RECS) })
+        ListRow("Dam olish tavsiyalari", null, "🎬", onClick = { nav(MainActivity.SCREEN_RECS) })
         HorizontalDivider()
-        ListRow("Sozlamalar", "Ruxsatlar, kartalar, kategoriyalar", "⚙️", onClick = { nav(MainActivity.SCREEN_SETTINGS) })
+        ListRow("Sozlamalar", null, "⚙️", onClick = { nav(MainActivity.SCREEN_SETTINGS) })
         HorizontalDivider()
         Spacer(Modifier.height(24.dp))
         Text(
-            "Kotib v0.1 · faqat sizning telefoningizda ishlaydi, ma'lumotlar hech qayerga yuborilmaydi.",
+            "Kotib " + remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Exception) { "" } },
             modifier = Modifier.padding(16.dp),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -216,11 +217,6 @@ fun AlarmsScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("Dam olish va bayram kunlari jim", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Kalendarda dam deb belgilangan kunlar, bayramlar va ko'chirilgan dam olish kunlarida chalinmaydi",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                         Switch(checked = skipOff, onCheckedChange = { skipOff = it })
                     }
@@ -297,7 +293,7 @@ fun LimitsScreen(nav: (String) -> Unit) {
             if (limits.isEmpty()) {
                 item {
                     Text(
-                        "Masalan: Instagram — kuniga 30 daqiqa, limit tugasa bloklash. YouTube — 60 daqiqa, faqat ogohlantirish.",
+                        "Limit yo'q",
                         modifier = Modifier.padding(16.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -312,15 +308,6 @@ fun LimitsScreen(nav: (String) -> Unit) {
                     onClick = { editing = l },
                 )
                 HorizontalDivider()
-            }
-            item {
-                Text(
-                    "💡 Limitlar kuzatilishi uchun Kotib fonda ishlaydi (yuqorida doimiy bildirishnoma ko'rinadi). " +
-                        "Infinix'da Sozlamalar → Batareya → Kotib uchun \"Cheklamaslik\" ni tanlang.",
-                    modifier = Modifier.padding(16.dp),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             item {
                 TextButton(onClick = { nav(MainActivity.SCREEN_SETTINGS) }, modifier = Modifier.padding(start = 8.dp)) { Text("Sozlamalar") }
@@ -502,11 +489,7 @@ private fun FocusSection(usage: Map<String, Long>, tick: Int) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("🌙 Uyqu vaqti", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(
-                    "Shu vaqtda yuqoridagi ilovalar ochilmaydi. 30 soniya kutib, kechasiga 2 marta 5 daqiqa ruxsat olish mumkin. 30 daqiqa oldin eslatadi.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("$bedStart–$bedEnd", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = bedOn, onCheckedChange = { bedOn = it; prefs.bedOn = it; restart() })
         }
@@ -554,12 +537,7 @@ private fun FocusSection(usage: Map<String, Long>, tick: Int) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("⏸ Ochishdan oldin pauza", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(
-                    "Ilovani ochganingizda $pauseSec soniya nafas oling, keyin \"Rostdan ham kerakmi?\" deb so'raydi. " +
-                        "Ochsangiz, $session daqiqadan keyin yana so'raydi.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("$pauseSec soniya · $session daq", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = pauseOn, onCheckedChange = { pauseOn = it; prefs.pauseOn = it; restart() })
         }
@@ -569,12 +547,6 @@ private fun FocusSection(usage: Map<String, Long>, tick: Int) {
                 listOf(10, 15, 30).forEach { v -> Pill("$v daq sessiya", session == v) { session = v; prefs.sessionMinutes = v } }
             }
         }
-        Text(
-            "💡 Qo'shimcha maslahat: telefonni kechasi karavotdan uzoqda zaryadlang, ertalab budilnik uchun esa uni o'chirishga turishga majbur bo'lasiz.",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 10.dp),
-        )
     }
 
     if (picking) {
@@ -609,12 +581,7 @@ private fun WakeCheckCard() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("☀️ Uyg'onish nazorati", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(
-                    "Budilnikni o'chirgach, $minutes daqiqa ichida turganingizni tekshiradi: telefonni ishlatish, qulfdan ochish, internet, " +
-                        "qadamlar va qimirlash. Belgi bo'lmasa — budilnik yana chaladi (ko'pi bilan 2 marta).",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+
             }
             Switch(checked = on, onCheckedChange = { on = it; prefs.wakeCheck = it })
         }
@@ -625,11 +592,6 @@ private fun WakeCheckCard() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Qayta uxlab qolmaslik", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Turganingizdan keyin yana 10 daqiqa kuzatadi: telefon jim yotsa va qimirlamasangiz — yana chaladi.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 Switch(checked = stage2, onCheckedChange = { stage2 = it; prefs.wakeSecondStage = it })
             }

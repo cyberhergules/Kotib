@@ -145,7 +145,7 @@ fun isOnline(ctx: Context): Boolean {
  * va navbatga qo'yiladi (internet bo'lganda vazifa / kirim-chiqimga aylanadi).
  */
 @Composable
-fun VoiceHoldButton(mode: String, hint: String, onQueued: () -> Unit, modifier: Modifier = Modifier) {
+fun VoiceHoldButton(mode: String, onQueued: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
@@ -158,7 +158,7 @@ fun VoiceHoldButton(mode: String, hint: String, onQueued: () -> Unit, modifier: 
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         Toast.makeText(
             ctx,
-            if (granted) "Endi tugmani bosib turib gapiring" else "Ovozli kiritish uchun mikrofonga ruxsat kerak",
+            if (granted) "Bosib turib gapiring" else "Mikrofonga ruxsat kerak",
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -169,15 +169,15 @@ fun VoiceHoldButton(mode: String, hint: String, onQueued: () -> Unit, modifier: 
         val r = rec.stop()
         if (r == null || r.second < 700) {
             r?.first?.delete()
-            Toast.makeText(ctx, "Tugmani bosib turib gapiring, keyin qo'yib yuboring", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Bosib turib gapiring", Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {
             VoiceInbox.add(app, r.first, mode)
             val msg = when {
-                Prefs(app).geminiKey.isBlank() -> "🎙 Saqlandi. Ovozni tushunishi uchun Sozlamalarda Gemini kalitini kiriting"
-                isOnline(app) -> "🎙 Saqlandi — tushunib, o'zim qo'shaman"
-                else -> "🎙 Saqlandi — internet bo'lishi bilan qo'shaman"
+                Prefs(app).geminiKey.isBlank() -> "🎙 Saqlandi · Gemini kaliti yo'q"
+                isOnline(app) -> "🎙 Saqlandi"
+                else -> "🎙 Saqlandi · internet kutilmoqda"
             }
             Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
             queued()
@@ -198,17 +198,11 @@ fun VoiceHoldButton(mode: String, hint: String, onQueued: () -> Unit, modifier: 
     val pulse = rememberInfiniteTransition(label = "mic")
     val k by pulse.animateFloat(1f, 1.12f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "k")
 
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (active) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    // Faqat katta mikrofon: bosib turiladi, gapiriladi, qo'yib yuboriladi
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
-                .size(56.dp)
+                .size(76.dp)
                 .scale(if (active) k else 1f)
                 .clip(CircleShape)
                 .background(if (active) Color(0xFFD92D20) else MaterialTheme.colorScheme.primary)
@@ -219,7 +213,7 @@ fun VoiceHoldButton(mode: String, hint: String, onQueued: () -> Unit, modifier: 
                             return@detectTapGestures
                         }
                         if (!rec.start()) {
-                            Toast.makeText(ctx, "Mikrofon band yoki ishlamadi", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "Mikrofon band", Toast.LENGTH_SHORT).show()
                             return@detectTapGestures
                         }
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -231,16 +225,15 @@ fun VoiceHoldButton(mode: String, hint: String, onQueued: () -> Unit, modifier: 
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text("🎙", fontSize = 26.sp)
+            Text("🎙", fontSize = 30.sp)
         }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            if (active) {
-                Text("Gapiring…  ${TaskFiles.mmss(sec)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
-                Text("Qo'yib yuborsangiz saqlanadi", fontSize = 12.sp, color = MaterialTheme.colorScheme.onErrorContainer)
-            } else {
-                Text("Bosib turib ayting", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text(hint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
-            }
+        if (active) {
+            Text(
+                TaskFiles.mmss(sec),
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFD92D20),
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 }

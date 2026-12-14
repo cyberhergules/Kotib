@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -167,7 +169,7 @@ fun AttachmentEditor(
     }
 
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startRec() else Toast.makeText(ctx, "Ovoz yozish uchun mikrofonga ruxsat kerak", Toast.LENGTH_LONG).show()
+        if (granted) startRec() else Toast.makeText(ctx, "Mikrofonga ruxsat kerak", Toast.LENGTH_SHORT).show()
     }
 
     LaunchedEffect(recorder) {
@@ -231,20 +233,20 @@ fun AttachmentEditor(
             ) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFD92D20)))
                 Text(
-                    "  Yozilmoqda  ${TaskFiles.mmss(recSec)}",
+                    "  ${TaskFiles.mmss(recSec)}",
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { stopRec(keep = false) }) { Text("Bekor") }
-                TextButton(onClick = { stopRec(keep = true) }) { Text("Saqlash", fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { stopRec(keep = false) }) { Text("✕") }
+                TextButton(onClick = { stopRec(keep = true) }) { Text("✓", fontWeight = FontWeight.Bold) }
             }
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AttachButton("🖼 Rasm/video") {
+                AttachButton("🖼", "Rasm yoki video") {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 }
-                AttachButton("📷 Kamera") {
+                AttachButton("📷", "Kamera") {
                     val f = TaskFiles.newFile(ctx, "foto", "jpg")
                     cameraFile = f
                     try {
@@ -254,7 +256,7 @@ fun AttachmentEditor(
                         Toast.makeText(ctx, "Kamera ochilmadi", Toast.LENGTH_SHORT).show()
                     }
                 }
-                AttachButton("🎙 Ovoz yozish") {
+                AttachButton("🎙", "Ovozli yozuv") {
                     stopPlay()
                     if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         startRec()
@@ -298,14 +300,15 @@ fun AttachmentEditor(
 }
 
 @Composable
-private fun AttachButton(text: String, onClick: () -> Unit) {
+private fun AttachButton(icon: String, description: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.size(48.dp).semantics { contentDescription = description },
     ) {
-        Text(text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Box(contentAlignment = Alignment.Center) { Text(icon, fontSize = 20.sp) }
     }
 }
 

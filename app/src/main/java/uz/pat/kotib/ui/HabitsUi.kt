@@ -132,12 +132,6 @@ fun HabitEditDialog(
                 if (stats != null) {
                     Text(stats, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
                 }
-                Text(
-                    "Har kuni ro'yxatda turadi. Qildingizmi-yo'qmi — har kuni alohida belgilanadi, kalendarda ko'rinadi.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         },
         confirmButton = {
