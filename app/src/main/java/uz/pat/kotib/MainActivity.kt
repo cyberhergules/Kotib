@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_MONEY = "money"
         const val SCREEN_CAL = "calendar"
         const val SCREEN_PLACES = "places"
+        const val SCREEN_MAP = "map"
         const val SCREEN_MORE = "more"
         const val SCREEN_ALARMS = "alarms"
         const val SCREEN_LIMITS = "limits"
@@ -87,7 +88,7 @@ class MainActivity : ComponentActivity() {
             Triple(SCREEN_MONEY, Icons.Outlined.ShoppingCart, "Pul"),
             Triple(SCREEN_MORE, Icons.Outlined.Menu, "Yana"),
         )
-        private val SUB = setOf(SCREEN_ALARMS, SCREEN_LIMITS, SCREEN_RECS, SCREEN_SETTINGS, SCREEN_PLACES)
+        private val SUB = setOf(SCREEN_ALARMS, SCREEN_LIMITS, SCREEN_RECS, SCREEN_SETTINGS, SCREEN_PLACES, SCREEN_MAP)
     }
 
     private var screen by mutableStateOf(SCREEN_HOME)
@@ -155,6 +156,7 @@ class MainActivity : ComponentActivity() {
                             )
                             SCREEN_CAL -> CalendarScreen()
                             SCREEN_PLACES -> PlacesScreen(nav)
+                            SCREEN_MAP -> uz.pat.kotib.ui.MapScreen()
                             SCREEN_MORE -> MoreScreen(nav)
                             SCREEN_ALARMS -> AlarmsScreen()
                             SCREEN_LIMITS -> LimitsScreen(nav)

@@ -114,11 +114,6 @@ fun SettingsScreen() {
         }
         }
 
-        // ---------------- Manzillar ----------------
-        Collapsible("📍 Manzillar", false) {
-            PlacesSection(prefs)
-        }
-
         // ---------------- Ruxsatlar ----------------
         val missingPerms = listOf(Perms.sms(ctx), Perms.notifications(ctx), Perms.usage(ctx), Perms.fineLocation(ctx), Perms.battery(ctx)).count { !it }
         Collapsible("Ruxsatlar" + if (missingPerms > 0) " · $missingPerms ta yo'q" else " ✓", missingPerms > 0) {
@@ -773,129 +768,13 @@ private fun SalarySection(prefs: Prefs) {
     }
 }
 
-private val KINDS = listOf("HOME" to "🏠", "WORK" to "🏢", "SITE" to "🏗", "OTHER" to "📍")
+internal val KINDS = listOf("HOME" to "🏠", "WORK" to "🏢", "SITE" to "🏗", "OTHER" to "📍")
 
-private fun kindIcon(k: String) = KINDS.firstOrNull { it.first == k }?.second ?: "📍"
-
-/** Manzillarim (uy, ish, obyektlar) va yurgan joylar tarixi */
-@Composable
-private fun PlacesSection(prefs: Prefs) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val dao = remember { uz.pat.kotib.data.AppDb.get(ctx).dao() }
-    val places by remember { dao.savedPlaces() }.collectAsState(initial = emptyList())
-    val visits by remember { dao.visitCount() }.collectAsState(initial = 0)
-    var logOn by remember { mutableStateOf(prefs.placeLog) }
-    var adding by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    var history by remember { mutableStateOf(false) }
-
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Yurgan joylarim", fontWeight = FontWeight.Medium)
-            Text(
-                "$visits ta · ${String.format(java.util.Locale.US, "%.1f", visits * uz.pat.kotib.places.LocationLog.BYTES_PER_VISIT / 1024.0)} KB",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        TextButton(onClick = { history = true }) { Text("Tarix") }
-        androidx.compose.material3.Switch(checked = logOn, onCheckedChange = {
-            logOn = it
-            prefs.placeLog = it
-            uz.pat.kotib.places.LocationLog.schedule(ctx)
-        })
-    }
-
-    // Qisqacha: 🏠 1 · 🏢 1 · 🏗 34 — ro'yxat alohida oynada (obyektlar ko'p)
-    var listOpen by remember { mutableStateOf(false) }
-    var importing by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clickable(enabled = places.isNotEmpty()) { listOpen = true }.padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (places.isEmpty()) "—" else KINDS.mapNotNull { (k, ic) -> places.count { it.kind == k }.takeIf { it > 0 }?.let { "$ic $it" } }.joinToString("   "),
-            fontSize = 15.sp,
-            modifier = Modifier.weight(1f),
-        )
-        if (places.isNotEmpty()) Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = {
-            uz.pat.kotib.places.GeoManager.currentLocation(
-                ctx,
-                onResult = { la, ln -> adding = la to ln },
-                onError = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() },
-            )
-        }) { Text("+ Hozirgi joy") }
-        // Telegram botiga forward qilingan lokatsiyalarni bir yo'la olish
-        TextButton(enabled = !importing, onClick = {
-            if (prefs.tgToken.isBlank()) {
-                Toast.makeText(ctx, "Sozlamalar → Telegram", Toast.LENGTH_SHORT).show()
-                return@TextButton
-            }
-            importing = true
-            scope.launch {
-                try {
-                    val (locs, next) = withContext(Dispatchers.IO) { uz.pat.kotib.util.Telegram.locations(prefs.tgToken, prefs.tgOffset) }
-                    val added = withContext(Dispatchers.IO) {
-                        val all = dao.savedPlacesNow().toMutableList()
-                        var n = 0
-                        for (l in locs) {
-                            if (all.any { uz.pat.kotib.places.LocationLog.distance(it.lat, it.lng, l.lat, l.lng) < 30f }) continue
-                            val sp = uz.pat.kotib.data.SavedPlace(
-                                name = l.name.ifBlank { "Obyekt ${all.count { it.kind == "SITE" } + 1}" },
-                                kind = "SITE",
-                                lat = l.lat,
-                                lng = l.lng,
-                            )
-                            all += sp.copy(id = dao.insertSavedPlace(sp))
-                            n++
-                        }
-                        n
-                    }
-                    prefs.tgOffset = next
-                    Toast.makeText(ctx, if (locs.isEmpty()) "Botda lokatsiya yo'q" else "✓ $added", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(ctx, "Telegram: ${e.message}", Toast.LENGTH_LONG).show()
-                } finally {
-                    importing = false
-                }
-            }
-        }) { Text(if (importing) "…" else "✈ Telegramdan") }
-    }
-    if (listOpen) PlacesListDialog(places) { listOpen = false }
-
-    adding?.let { (la, ln) ->
-        var name by remember { mutableStateOf("") }
-        var kind by remember { mutableStateOf("SITE") }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { adding = null },
-            title = { Text("Manzil") },
-            text = {
-                Column {
-                    OutlinedTextField(name, { name = it }, placeholder = { Text("Nomi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        KINDS.forEach { (k, ic) -> Pill(ic, kind == k) { kind = k } }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
-                    scope.launch(Dispatchers.IO) { dao.insertSavedPlace(uz.pat.kotib.data.SavedPlace(name = name.trim(), kind = kind, lat = la, lng = ln)) }
-                    adding = null
-                }) { Text("Saqlash") }
-            },
-            dismissButton = { TextButton(onClick = { adding = null }) { Text("Bekor") } },
-        )
-    }
-
-    if (history) VisitHistoryDialog { history = false }
-}
+internal fun kindIcon(k: String) = KINDS.firstOrNull { it.first == k }?.second ?: "📍"
 
 /** Barcha manzillar: qidirish, nomini o'zgartirish, xaritada ochish, o'chirish */
 @Composable
-private fun PlacesListDialog(places: List<uz.pat.kotib.data.SavedPlace>, onDismiss: () -> Unit) {
+internal fun PlacesListDialog(places: List<uz.pat.kotib.data.SavedPlace>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { uz.pat.kotib.data.AppDb.get(ctx).dao() }
@@ -959,7 +838,7 @@ private fun PlacesListDialog(places: List<uz.pat.kotib.data.SavedPlace>, onDismi
 
 /** Oxirgi 7 kunda qayerda bo'lganim */
 @Composable
-private fun VisitHistoryDialog(onDismiss: () -> Unit) {
+internal fun VisitHistoryDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val dao = remember { uz.pat.kotib.data.AppDb.get(ctx).dao() }
     val since = remember { System.currentTimeMillis() - 7L * 86_400_000 }

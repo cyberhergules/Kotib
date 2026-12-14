@@ -266,6 +266,9 @@ interface KotibDao {
     @Query("SELECT * FROM visits WHERE `end` >= :from ORDER BY start DESC")
     fun visitsSince(from: Long): Flow<List<Visit>>
 
+    @Query("SELECT * FROM visits WHERE start < :to AND `end` >= :from ORDER BY start")
+    fun visitsBetween(from: Long, to: Long): Flow<List<Visit>>
+
     @Query("SELECT COUNT(*) FROM visits")
     fun visitCount(): Flow<Int>
 

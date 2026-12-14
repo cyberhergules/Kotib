@@ -73,6 +73,8 @@ fun MoreScreen(nav: (String) -> Unit) {
         ScreenTitle("Yana")
         ListRow("Budilnik", null, "⏰", onClick = { nav(MainActivity.SCREEN_ALARMS) })
         HorizontalDivider()
+        ListRow("Manzillar", null, "🗺", onClick = { nav(MainActivity.SCREEN_MAP) })
+        HorizontalDivider()
         ListRow("Joy eslatmalari", null, "📍", onClick = { nav(MainActivity.SCREEN_PLACES) })
         HorizontalDivider()
         ListRow("Ijtimoiy tarmoqlar", null, "📵", onClick = { nav(MainActivity.SCREEN_LIMITS) })

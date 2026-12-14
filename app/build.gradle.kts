@@ -13,8 +13,8 @@ android {
         applicationId = "uz.pat.kotib"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.9.16"
+        versionCode = 27
+        versionName = "0.9.17"
     }
 
     // Bitta doimiy kalit: yangi versiyani eskisining ustidan o'rnatish mumkin bo'lsin
@@ -74,6 +74,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Xarita: OpenStreetMap (kalit shart emas)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     // Skrinshotdan summani o'qish (Google Play Services orqali, ilova hajmini oshirmaydi)
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
