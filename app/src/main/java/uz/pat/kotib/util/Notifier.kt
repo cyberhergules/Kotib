@@ -27,7 +27,8 @@ object Notifier {
     const val CH_LIMIT = "limits"
     const val CH_PLACE = "places"
     const val CH_ALARM = "alarm"
-    const val CH_GUARD = "guard"
+    /** Fon xizmati (limitlar kuzatuvi): bildirishnoma ko'rinmaydi, xizmat ishlayveradi */
+    const val CH_GUARD = "guard_hidden"
     const val CH_RECS = "recs"
     const val CH_VOICE = "voice"
 
@@ -48,11 +49,13 @@ object Notifier {
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
-            NotificationChannel(CH_GUARD, "Fon xizmati", NotificationManager.IMPORTANCE_MIN),
+            NotificationChannel(CH_GUARD, "Fon xizmati", NotificationManager.IMPORTANCE_NONE),
             NotificationChannel(CH_RECS, "Dam olish tavsiyalari", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_VOICE, "Ovozli buyruqlar", NotificationManager.IMPORTANCE_DEFAULT),
         )
         channels.forEach { nm.createNotificationChannel(it) }
+        // Eski "Fon xizmati" kanali doim ko'rinib turardi — o'chiramiz
+        nm.deleteNotificationChannel("guard")
     }
 
     fun canNotify(ctx: Context): Boolean =

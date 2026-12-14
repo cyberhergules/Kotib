@@ -143,6 +143,10 @@ class Prefs(context: Context) {
     var tgBot: String
         get() = sp.getString("tg_bot", "") ?: ""
         set(v) = sp.edit().putString("tg_bot", v).apply()
+    /** Telegramdan olingan oxirgi xabar (qayta olinmasligi uchun) */
+    var tgOffset: Long
+        get() = sp.getLong("tg_offset", 0L)
+        set(v) = sp.edit().putLong("tg_offset", v).apply()
     var tgChat: Long
         get() = sp.getLong("tg_chat", 0L)
         set(v) = sp.edit().putLong("tg_chat", v).apply()

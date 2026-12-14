@@ -251,6 +251,9 @@ interface KotibDao {
     @Delete
     suspend fun deleteSavedPlace(p: SavedPlace)
 
+    @Update
+    suspend fun updateSavedPlace(p: SavedPlace)
+
     @Query("SELECT * FROM visits ORDER BY start DESC LIMIT 1")
     suspend fun lastVisit(): Visit?
 

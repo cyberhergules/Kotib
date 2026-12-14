@@ -806,28 +806,65 @@ private fun PlacesSection(prefs: Prefs) {
         })
     }
 
-    places.forEach { p ->
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(kindIcon(p.kind), fontSize = 18.sp)
-            Text(p.name, modifier = Modifier.weight(1f).padding(start = 10.dp))
-            TextButton(onClick = {
-                try {
-                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:${p.lat},${p.lng}?q=${p.lat},${p.lng}(${android.net.Uri.encode(p.name)})")))
-                } catch (_: Exception) {
-                }
-            }) { Text("🗺") }
-            TextButton(onClick = { scope.launch(Dispatchers.IO) { dao.deleteSavedPlace(p) } }) {
-                Text("✕", color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-    TextButton(onClick = {
-        uz.pat.kotib.places.GeoManager.currentLocation(
-            ctx,
-            onResult = { la, ln -> adding = la to ln },
-            onError = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() },
+    // Qisqacha: 🏠 1 · 🏢 1 · 🏗 34 — ro'yxat alohida oynada (obyektlar ko'p)
+    var listOpen by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = places.isNotEmpty()) { listOpen = true }.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (places.isEmpty()) "—" else KINDS.mapNotNull { (k, ic) -> places.count { it.kind == k }.takeIf { it > 0 }?.let { "$ic $it" } }.joinToString("   "),
+            fontSize = 15.sp,
+            modifier = Modifier.weight(1f),
         )
-    }, modifier = Modifier.padding(start = 8.dp)) { Text("+ Hozirgi joy") }
+        if (places.isNotEmpty()) Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = {
+            uz.pat.kotib.places.GeoManager.currentLocation(
+                ctx,
+                onResult = { la, ln -> adding = la to ln },
+                onError = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() },
+            )
+        }) { Text("+ Hozirgi joy") }
+        // Telegram botiga forward qilingan lokatsiyalarni bir yo'la olish
+        TextButton(enabled = !importing, onClick = {
+            if (prefs.tgToken.isBlank()) {
+                Toast.makeText(ctx, "Sozlamalar → Telegram", Toast.LENGTH_SHORT).show()
+                return@TextButton
+            }
+            importing = true
+            scope.launch {
+                try {
+                    val (locs, next) = withContext(Dispatchers.IO) { uz.pat.kotib.util.Telegram.locations(prefs.tgToken, prefs.tgOffset) }
+                    val added = withContext(Dispatchers.IO) {
+                        val all = dao.savedPlacesNow().toMutableList()
+                        var n = 0
+                        for (l in locs) {
+                            if (all.any { uz.pat.kotib.places.LocationLog.distance(it.lat, it.lng, l.lat, l.lng) < 30f }) continue
+                            val sp = uz.pat.kotib.data.SavedPlace(
+                                name = l.name.ifBlank { "Obyekt ${all.count { it.kind == "SITE" } + 1}" },
+                                kind = "SITE",
+                                lat = l.lat,
+                                lng = l.lng,
+                            )
+                            all += sp.copy(id = dao.insertSavedPlace(sp))
+                            n++
+                        }
+                        n
+                    }
+                    prefs.tgOffset = next
+                    Toast.makeText(ctx, if (locs.isEmpty()) "Botda lokatsiya yo'q" else "✓ $added", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Telegram: ${e.message}", Toast.LENGTH_LONG).show()
+                } finally {
+                    importing = false
+                }
+            }
+        }) { Text(if (importing) "…" else "✈ Telegramdan") }
+    }
+    if (listOpen) PlacesListDialog(places) { listOpen = false }
 
     adding?.let { (la, ln) ->
         var name by remember { mutableStateOf("") }
@@ -854,6 +891,70 @@ private fun PlacesSection(prefs: Prefs) {
     }
 
     if (history) VisitHistoryDialog { history = false }
+}
+
+/** Barcha manzillar: qidirish, nomini o'zgartirish, xaritada ochish, o'chirish */
+@Composable
+private fun PlacesListDialog(places: List<uz.pat.kotib.data.SavedPlace>, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dao = remember { uz.pat.kotib.data.AppDb.get(ctx).dao() }
+    var q by remember { mutableStateOf("") }
+    var edit by remember { mutableStateOf<uz.pat.kotib.data.SavedPlace?>(null) }
+    val shown = places.filter { q.isBlank() || it.name.contains(q.trim(), ignoreCase = true) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("📍 ${places.size}") },
+        text = {
+            Column {
+                if (places.size > 8) {
+                    OutlinedTextField(q, { q = it }, placeholder = { Text("Qidirish") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                    shown.forEach { p ->
+                        Row(Modifier.fillMaxWidth().clickable { edit = p }, verticalAlignment = Alignment.CenterVertically) {
+                            Text(kindIcon(p.kind), fontSize = 18.sp)
+                            Text(p.name, modifier = Modifier.weight(1f).padding(start = 10.dp, top = 12.dp, bottom = 12.dp))
+                            TextButton(onClick = {
+                                try {
+                                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:${p.lat},${p.lng}?q=${p.lat},${p.lng}(${android.net.Uri.encode(p.name)})")))
+                                } catch (_: Exception) {
+                                }
+                            }) { Text("🗺") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Yopish") } },
+    )
+    edit?.let { p ->
+        var name by remember(p.id) { mutableStateOf(p.name) }
+        var kind by remember(p.id) { mutableStateOf(p.kind) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { edit = null },
+            text = {
+                Column {
+                    OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        KINDS.forEach { (k, ic) -> Pill(ic, kind == k) { kind = k } }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    scope.launch(Dispatchers.IO) { dao.updateSavedPlace(p.copy(name = name.trim(), kind = kind)) }
+                    edit = null
+                }) { Text("Saqlash") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    scope.launch(Dispatchers.IO) { dao.deleteSavedPlace(p) }
+                    edit = null
+                }) { Text("O'chirish", color = MaterialTheme.colorScheme.error) }
+            },
+        )
+    }
 }
 
 /** Oxirgi 7 kunda qayerda bo'lganim */

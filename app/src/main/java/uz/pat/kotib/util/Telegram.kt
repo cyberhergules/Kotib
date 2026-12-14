@@ -46,6 +46,44 @@ object Telegram {
         return null
     }
 
+    data class Loc(val name: String, val lat: Double, val lng: Double)
+
+    /**
+     * Botga forward qilingan lokatsiyalar (obyektlar). Nomi: joy nomi (venue), javob berilgan xabar
+     * yoki yonidagi matnli xabar (2 daqiqa ichida). Qaytaradi: lokatsiyalar va keyingi offset.
+     */
+    fun locations(token: String, offset: Long): Pair<List<Loc>, Long> {
+        val msgs = ArrayList<JSONObject>()
+        var next = offset
+        while (true) {
+            val arr = get(token, "getUpdates", "offset=$next&limit=100").optJSONArray("result") ?: break
+            if (arr.length() == 0) break
+            for (i in 0 until arr.length()) {
+                val u = arr.getJSONObject(i)
+                next = maxOf(next, u.optLong("update_id") + 1)
+                u.optJSONObject("message")?.let { msgs += it }
+            }
+            if (arr.length() < 100) break
+        }
+        // Asl yuborilgan vaqt (forward qilinganida — asl xabar vaqti)
+        fun time(m: JSONObject): Long =
+            m.optJSONObject("forward_origin")?.optLong("date")?.takeIf { it > 0 }
+                ?: m.optLong("forward_date").takeIf { it > 0 } ?: m.optLong("date")
+        val texts = msgs.filter { it.optString("text").isNotBlank() && !it.optString("text").startsWith("/") }
+        val out = ArrayList<Loc>()
+        for (m in msgs) {
+            val venue = m.optJSONObject("venue")
+            val loc = venue?.optJSONObject("location") ?: m.optJSONObject("location") ?: continue
+            val t = time(m)
+            val name = venue?.optString("title")?.takeIf { it.isNotBlank() }
+                ?: m.optJSONObject("reply_to_message")?.optString("text")?.takeIf { it.isNotBlank() }
+                ?: texts.minByOrNull { kotlin.math.abs(time(it) - t) }?.takeIf { kotlin.math.abs(time(it) - t) <= 120 }?.optString("text")
+                ?: ""
+            out += Loc(name.lines().first().trim().take(60), loc.optDouble("latitude"), loc.optDouble("longitude"))
+        }
+        return out to next
+    }
+
     fun sendText(token: String, chat: Long, text: String) {
         // Telegram bitta xabarga 4096 belgi; uzun hisobotni bo'lib yuboramiz
         text.chunked(4000).forEach { part ->
