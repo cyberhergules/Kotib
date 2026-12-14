@@ -131,6 +131,11 @@ class Prefs(context: Context) {
         get() = sp.getString("notionLastResult", "") ?: ""
         set(v) = sp.edit().putString("notionLastResult", v).apply()
 
+    /** Yurgan joylarni yozib borish */
+    var placeLog: Boolean
+        get() = sp.getBoolean("place_log", false)
+        set(v) = sp.edit().putBoolean("place_log", v).apply()
+
     /** O'z Telegram botingiz: kalit, nomi va sizning chatingiz */
     var tgToken: String
         get() = sp.getString("tg_token", "") ?: ""

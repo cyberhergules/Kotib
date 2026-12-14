@@ -238,6 +238,34 @@ interface KotibDao {
     @Query("UPDATE tasks SET filesSynced = :files WHERE id = :id")
     suspend fun setTaskFilesSynced(id: Long, files: String)
 
+    // ---------- Manzillar va yurgan joylar ----------
+    @Query("SELECT * FROM saved_places ORDER BY kind, name")
+    fun savedPlaces(): Flow<List<SavedPlace>>
+
+    @Query("SELECT * FROM saved_places")
+    suspend fun savedPlacesNow(): List<SavedPlace>
+
+    @Insert
+    suspend fun insertSavedPlace(p: SavedPlace): Long
+
+    @Delete
+    suspend fun deleteSavedPlace(p: SavedPlace)
+
+    @Query("SELECT * FROM visits ORDER BY start DESC LIMIT 1")
+    suspend fun lastVisit(): Visit?
+
+    @Insert
+    suspend fun insertVisit(v: Visit): Long
+
+    @Query("UPDATE visits SET `end` = :end WHERE id = :id")
+    suspend fun extendVisit(id: Long, end: Long)
+
+    @Query("SELECT * FROM visits WHERE `end` >= :from ORDER BY start DESC")
+    fun visitsSince(from: Long): Flow<List<Visit>>
+
+    @Query("SELECT COUNT(*) FROM visits")
+    fun visitCount(): Flow<Int>
+
     // ---------- Ovozli buyruqlar ----------
     @Insert
     suspend fun insertVoice(v: VoiceNote): Long

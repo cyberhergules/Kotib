@@ -28,9 +28,9 @@ val DEFAULT_CATEGORIES = listOf(
     entities = [
         Expense::class, Category::class, MerchantRule::class, AppLimit::class,
         PlaceReminder::class, WorkDay::class, Alarm::class, Debt::class, WorkTrip::class,
-        Task::class, DayMark::class, Habit::class, HabitCheck::class, SyncDeleted::class, VoiceNote::class,
+        Task::class, DayMark::class, Habit::class, HabitCheck::class, SyncDeleted::class, VoiceNote::class, SavedPlace::class, Visit::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -201,10 +201,25 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** v11 -> v12: manzillar va yurgan joylar tarixi */
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_places` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `lat` REAL NOT NULL, `lng` REAL NOT NULL, `radius` INTEGER NOT NULL DEFAULT 150, `createdAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `visits` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `placeId` INTEGER, `label` TEXT NOT NULL, " +
+                        "`lat` REAL NOT NULL, `lng` REAL NOT NULL, `start` INTEGER NOT NULL, `end` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_visits_start` ON `visits` (`start`)")
+            }
+        }
+
         fun get(context: Context): AppDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "kotib.db")
                 .addCallback(seed)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build()
                 .also { instance = it }
         }

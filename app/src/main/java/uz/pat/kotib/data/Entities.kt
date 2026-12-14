@@ -264,6 +264,32 @@ data class VoiceNote(
     }
 }
 
+/** Manzillarim: uy, ish, obyektlar */
+@Entity(tableName = "saved_places")
+data class SavedPlace(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** HOME, WORK, SITE, OTHER */
+    val kind: String = "SITE",
+    val lat: Double,
+    val lng: Double,
+    @ColumnInfo(defaultValue = "150") val radius: Int = 150,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Qayerda bo'lganim: bir joyda turgan vaqt bitta yozuv (kelgan — ketgan) */
+@Entity(tableName = "visits", indices = [Index(value = ["start"])])
+data class Visit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val placeId: Long? = null,
+    /** Manzil nomi yoki tuman/shahar */
+    val label: String,
+    val lat: Double,
+    val lng: Double,
+    val start: Long,
+    val end: Long,
+)
+
 /** Telefonda o'chirilgan, Notion'da ham arxivlanishi kerak bo'lgan sahifalar (trigger to'ldiradi) */
 @Entity(tableName = "sync_deleted")
 data class SyncDeleted(@PrimaryKey val notionId: String)

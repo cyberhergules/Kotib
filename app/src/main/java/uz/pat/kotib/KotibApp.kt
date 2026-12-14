@@ -58,6 +58,7 @@ object Startup {
                 uz.pat.kotib.tasks.HabitReminders.scheduleAll(app)
                 uz.pat.kotib.util.Payday.schedule(app)
                 uz.pat.kotib.voice.VoiceInbox.schedule(app)
+                uz.pat.kotib.places.LocationLog.schedule(app)
                 if (AppDb.get(app).dao().limitsNow().isNotEmpty() || uz.pat.kotib.limits.Focus.active(prefs)) UsageCalc.start(app)
             } catch (_: Exception) {
             } finally {

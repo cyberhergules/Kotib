@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -88,10 +90,12 @@ fun SettingsScreen() {
         BackgroundPicker()
 
         // ---------------- Maosh ----------------
-        SalarySection(prefs)
+        Collapsible("💰 Maosh kunlari" + if (prefs.salaryOn) " · ✓" else "", false) {
+            SalarySection(prefs)
+        }
 
         // ---------------- Ish haftasi ----------------
-        SectionTitle("Ish haftasi")
+        Collapsible("Ish haftasi · " + if (prefs.sixDayWeek) "6 kun" else "5 kun", false) {
         var sixDay by remember { mutableStateOf(prefs.sixDayWeek) }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -107,6 +111,12 @@ fun SettingsScreen() {
                 prefs.sixDayWeek = true
                 Startup.run(ctx)
             }
+        }
+        }
+
+        // ---------------- Manzillar ----------------
+        Collapsible("📍 Manzillar", false) {
+            PlacesSection(prefs)
         }
 
         // ---------------- Ruxsatlar ----------------
@@ -761,4 +771,123 @@ private fun SalarySection(prefs: Prefs) {
             }
         }
     }
+}
+
+private val KINDS = listOf("HOME" to "🏠", "WORK" to "🏢", "SITE" to "🏗", "OTHER" to "📍")
+
+private fun kindIcon(k: String) = KINDS.firstOrNull { it.first == k }?.second ?: "📍"
+
+/** Manzillarim (uy, ish, obyektlar) va yurgan joylar tarixi */
+@Composable
+private fun PlacesSection(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dao = remember { uz.pat.kotib.data.AppDb.get(ctx).dao() }
+    val places by remember { dao.savedPlaces() }.collectAsState(initial = emptyList())
+    val visits by remember { dao.visitCount() }.collectAsState(initial = 0)
+    var logOn by remember { mutableStateOf(prefs.placeLog) }
+    var adding by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var history by remember { mutableStateOf(false) }
+
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Yurgan joylarim", fontWeight = FontWeight.Medium)
+            Text(
+                "$visits ta · ${String.format(java.util.Locale.US, "%.1f", visits * uz.pat.kotib.places.LocationLog.BYTES_PER_VISIT / 1024.0)} KB",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = { history = true }) { Text("Tarix") }
+        androidx.compose.material3.Switch(checked = logOn, onCheckedChange = {
+            logOn = it
+            prefs.placeLog = it
+            uz.pat.kotib.places.LocationLog.schedule(ctx)
+        })
+    }
+
+    places.forEach { p ->
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(kindIcon(p.kind), fontSize = 18.sp)
+            Text(p.name, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            TextButton(onClick = {
+                try {
+                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:${p.lat},${p.lng}?q=${p.lat},${p.lng}(${android.net.Uri.encode(p.name)})")))
+                } catch (_: Exception) {
+                }
+            }) { Text("🗺") }
+            TextButton(onClick = { scope.launch(Dispatchers.IO) { dao.deleteSavedPlace(p) } }) {
+                Text("✕", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    TextButton(onClick = {
+        uz.pat.kotib.places.GeoManager.currentLocation(
+            ctx,
+            onResult = { la, ln -> adding = la to ln },
+            onError = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() },
+        )
+    }, modifier = Modifier.padding(start = 8.dp)) { Text("+ Hozirgi joy") }
+
+    adding?.let { (la, ln) ->
+        var name by remember { mutableStateOf("") }
+        var kind by remember { mutableStateOf("SITE") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { adding = null },
+            title = { Text("Manzil") },
+            text = {
+                Column {
+                    OutlinedTextField(name, { name = it }, placeholder = { Text("Nomi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        KINDS.forEach { (k, ic) -> Pill(ic, kind == k) { kind = k } }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    scope.launch(Dispatchers.IO) { dao.insertSavedPlace(uz.pat.kotib.data.SavedPlace(name = name.trim(), kind = kind, lat = la, lng = ln)) }
+                    adding = null
+                }) { Text("Saqlash") }
+            },
+            dismissButton = { TextButton(onClick = { adding = null }) { Text("Bekor") } },
+        )
+    }
+
+    if (history) VisitHistoryDialog { history = false }
+}
+
+/** Oxirgi 7 kunda qayerda bo'lganim */
+@Composable
+private fun VisitHistoryDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val dao = remember { uz.pat.kotib.data.AppDb.get(ctx).dao() }
+    val since = remember { System.currentTimeMillis() - 7L * 86_400_000 }
+    val list by remember { dao.visitsSince(since) }.collectAsState(initial = emptyList())
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Yurgan joylarim") },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                if (list.isEmpty()) Text("Hozircha yo'q", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var lastDay = ""
+                list.forEach { v ->
+                    val day = uz.pat.kotib.util.T.dayTitle(uz.pat.kotib.util.T.toDate(v.start))
+                    if (day != lastDay) {
+                        lastDay = day
+                        Text(day, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text(
+                            uz.pat.kotib.util.T.time(v.start) + (if (v.end - v.start >= 60_000) "–" + uz.pat.kotib.util.T.time(v.end) else ""),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(96.dp),
+                        )
+                        Text(v.label, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Yopish") } },
+    )
 }

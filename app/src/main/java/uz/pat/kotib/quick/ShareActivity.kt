@@ -211,6 +211,27 @@ class ShareActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) { Text("Saqlash", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                    // Eslatmasiz — faqat manzillarim ro'yxatiga (obyekt)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("SITE" to "🏗 Obyekt", "WORK" to "🏢 Ish", "HOME" to "🏠 Uy").forEach { (k, l) ->
+                            androidx.compose.material3.OutlinedButton(
+                                enabled = title.isNotBlank() && point != null,
+                                onClick = {
+                                    val pt = point ?: return@OutlinedButton
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            AppDb.get(applicationContext).dao().insertSavedPlace(
+                                                uz.pat.kotib.data.SavedPlace(name = title.trim(), kind = k, lat = pt.lat, lng = pt.lng),
+                                            )
+                                        }
+                                        Toast.makeText(applicationContext, "✓ ${title.trim()}", Toast.LENGTH_SHORT).show()
+                                        close()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(l, fontSize = 13.sp) }
+                        }
+                    }
                 }
             }
         }
