@@ -40,12 +40,14 @@ class WakeCheckService : Service(), SensorEventListener {
     companion object {
         const val EXTRA_CYCLE = "wake_cycle"
         const val EXTRA_LABEL = "wake_label"
+        private const val ACTION_CONFIRM = "uz.pat.kotib.WAKE_CONFIRM"
         private const val NOTIF_ID = 7201
         private const val MAX_RINGS = 3
 
         fun start(ctx: Context, cycle: Int, label: String) {
             val p = Prefs(ctx)
-            if (!p.wakeCheck || cycle >= MAX_RINGS) return
+            // Jami ko'pi bilan MAX_RINGS marta: asl budilnik + (MAX_RINGS - 1) marta qayta
+            if (!p.wakeCheck || cycle >= MAX_RINGS - 1) return
             try {
                 ContextCompat.startForegroundService(
                     ctx,
@@ -89,6 +91,11 @@ class WakeCheckService : Service(), SensorEventListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // "Turdim" tugmasi — tekshiruvni darhol tugatadi
+        if (intent?.action == ACTION_CONFIRM) {
+            finishCheck()
+            return START_NOT_STICKY
+        }
         cycle = intent?.getIntExtra(EXTRA_CYCLE, 0) ?: 0
         label = intent?.getStringExtra(EXTRA_LABEL).orEmpty()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
@@ -175,8 +182,12 @@ class WakeCheckService : Service(), SensorEventListener {
         val net = traffic() - netStart
         val apps = appSwitches()
         val moving = movingSeconds.size
-        val awake = if (stage == 1) {
-            steps >= 20 || moving >= 30 || (screenSec >= 60 && (unlocks >= 1 || apps >= 2)) || (net >= 1_000_000 && screenSec >= 30)
+        // Hozir telefon qulfdan ochilgan va ishlatilyapti — demak uyg'oq (shu payt yana chalish noto'g'ri)
+        val inUse = getSystemService(PowerManager::class.java).isInteractive &&
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+        val awake = (inUse && (screenSec >= 15 || unlocks >= 1 || apps >= 1)) || if (stage == 1) {
+            steps >= 20 || moving >= 30 || (screenSec >= 60 && (unlocks >= 1 || apps >= 2)) || (net >= 1_000_000 && screenSec >= 30) ||
+                (unlocks >= 1 && apps >= 1)
         } else {
             steps >= 8 || moving >= 12 || screenSec >= 20 || apps >= 2
         }
@@ -226,6 +237,13 @@ class WakeCheckService : Service(), SensorEventListener {
 
     private fun notification(text: String) =
         NotificationCompat.Builder(this, Notifier.CH_ALARM)
+            .addAction(
+                0, "Turdim ✓",
+                android.app.PendingIntent.getService(
+                    this, 7202, Intent(this, WakeCheckService::class.java).setAction(ACTION_CONFIRM),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle("☀️ Uyg'onish nazorati")
             .setContentText(text)

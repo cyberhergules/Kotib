@@ -146,6 +146,11 @@ class AlarmService : Service() {
         const val ACTION_RING = "uz.pat.kotib.RING"
         const val ACTION_STOP = "uz.pat.kotib.STOP"
         const val ACTION_SNOOZE = "uz.pat.kotib.SNOOZE"
+
+        /** Hozir chalinyaptimi — ekran oynasi eskirib qolsa o'zini yopishi uchun */
+        @Volatile
+        var isRinging = false
+            private set
     }
 
     private var player: MediaPlayer? = null
@@ -165,14 +170,17 @@ class AlarmService : Service() {
                 currentLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL) ?: ""
                 currentCycle = intent.getIntExtra(WakeCheckService.EXTRA_CYCLE, 0)
                 ringing = true
+                isRinging = true
                 startForegroundNow()
                 startSound()
+                showRingScreen()
                 handler.removeCallbacksAndMessages(null)
                 // 10 daqiqadan keyin o'zi to'xtaydi — va uyg'onish nazorati boshlanadi
                 handler.postDelayed({ stopAndCheck() }, 10 * 60_000L)
             }
             ACTION_SNOOZE -> {
                 ringing = false
+                isRinging = false
                 AlarmScheduler.snooze(this, currentId, currentLabel)
                 stopAll()
             }
@@ -180,6 +188,23 @@ class AlarmService : Service() {
             else -> stopAll()
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * Katta "To'xtatish" oynasini har doim ochamiz. Telefon ishlatilayotgan paytda Android
+     * to'liq ekranli oynani faqat kichik bildirishnoma qilib ko'rsatadi — to'xtatish tugmasini
+     * topish qiyin bo'ladi. "Boshqa ilovalar ustida" ruxsati bilan oynani o'zimiz ochamiz.
+     */
+    private fun showRingScreen() {
+        try {
+            startActivity(
+                Intent(this, AlarmRingActivity::class.java)
+                    .putExtra(AlarmScheduler.EXTRA_LABEL, currentLabel)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+            )
+        } catch (_: Exception) {
+            // Ruxsat bo'lmasa — bildirishnomadagi to'liq ekran oynasi ishlaydi
+        }
     }
 
     private fun servicePi(action: String, req: Int): PendingIntent =
@@ -252,11 +277,13 @@ class AlarmService : Service() {
     private fun stopAndCheck() {
         val wasRinging = ringing
         ringing = false
+        isRinging = false
         stopAll()
         if (wasRinging) WakeCheckService.start(this, currentCycle, currentLabel)
     }
 
     private fun stopAll() {
+        isRinging = false
         handler.removeCallbacksAndMessages(null)
         stopSound()
         sendBroadcast(Intent(AlarmRingActivity.ACTION_CLOSE).setPackage(packageName))
@@ -265,6 +292,7 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        isRinging = false
         stopSound()
         super.onDestroy()
     }
